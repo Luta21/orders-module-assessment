@@ -1,0 +1,83 @@
+[
+  {
+    "id": "prod_sofa",
+    "name": "Sofa",
+    "shortDescription": "Three-seater fabric sofa",
+    "inStock": 5,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 49900, "eurMinor": 57900 }
+  },
+  {
+    "id": "prod_desk",
+    "name": "Desk",
+    "shortDescription": "Oak writing desk with two drawers",
+    "inStock": 2,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 24900, "eurMinor": 28900 }
+  },
+  {
+    "id": "prod_armchair",
+    "name": "Armchair",
+    "shortDescription": "Reading armchair, the last one in stock",
+    "inStock": 1,
+    "allowSellingWhenOutOfStock": false,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 19900, "eurMinor": 22900 }
+  },
+  {
+    "id": "prod_laptop",
+    "name": "Laptop",
+    "shortDescription": "14 inch laptop, sold in pounds only",
+    "inStock": 10,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 89900 }
+  },
+  {
+    "id": "prod_headphones",
+    "name": "Headphones",
+    "shortDescription": "Wireless over-ear headphones",
+    "inStock": 25,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 12900, "eurMinor": 14900 }
+  },
+  {
+    "id": "prod_cable",
+    "name": "Cable",
+    "shortDescription": "USB-C cable, out of stock but can be backordered",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": true,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 1500, "eurMinor": 1700 }
+  },
+  {
+    "id": "prod_monitor",
+    "name": "Monitor",
+    "shortDescription": "27 inch monitor, sold out",
+    "inStock": 0,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 24900, "eurMinor": 28900 }
+  },
+  {
+    "id": "prod_notebook",
+    "name": "Notebook",
+    "shortDescription": "A5 ruled notebook, no category",
+    "inStock": 100,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 599, "eurMinor": 699 }
+  },
+  {
+    "id": "prod_giftwrap",
+    "name": "Gift wrap",
+    "shortDescription": "Gift wrapping, sold in euros only, no category",
+    "inStock": 50,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "eurMinor": 399 }
+  }
+]

@@ -1,0 +1,61 @@
+[
+  {
+    "id": "cus_alice",
+    "name": "Alice Morgan",
+    "email": "alice@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 3,
+    "abandonedOrdersCount": 1,
+    "discountCoupons": [
+      { "code": "SAVE10", "expired": false, "discountPercentage": 10, "category": null },
+      { "code": "FURN15", "expired": false, "discountPercentage": 15, "category": "furniture" },
+      { "code": "OLD20", "expired": true, "discountPercentage": 20, "category": null }
+    ]
+  },
+  {
+    "id": "cus_brian",
+    "name": "Brian Doyle",
+    "email": "brian@example.com",
+    "deliveryCountry": "IE",
+    "orderCurrency": "EUR",
+    "completedOrdersCount": 0,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": [
+      { "code": "ELEC5", "expired": false, "discountPercentage": 5, "category": "electronics" },
+      { "code": "HALF", "expired": false, "discountPercentage": 12.5, "category": null }
+    ]
+  },
+  {
+    "id": "cus_ciara",
+    "name": "Ciara Murphy",
+    "email": "ciara@example.com",
+    "deliveryCountry": "IE",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 0,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": []
+  },
+  {
+    "id": "cus_david",
+    "name": "David Hughes",
+    "email": "david@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "EUR",
+    "completedOrdersCount": 0,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": [
+      { "code": "NOMATCH", "expired": false, "discountPercentage": 10, "category": "furniture" }
+    ]
+  },
+  {
+    "id": "cus_emma",
+    "name": "Emma Clarke",
+    "email": "emma@example.com",
+    "deliveryCountry": "GB",
+    "orderCurrency": "GBP",
+    "completedOrdersCount": 0,
+    "abandonedOrdersCount": 0,
+    "discountCoupons": []
+  }
+]

@@ -1,15 +1,22 @@
 import { randomUUID } from 'node:crypto';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { sql, type Kysely } from 'kysely';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createDb } from '../../src/db/client.ts';
 import { migrateToLatest } from '../../src/db/migrator.ts';
+import { loadSeedFiles, SeedError, seedDatabase, type SeedData } from '../../src/db/seed.ts';
 import type { Database } from '../../src/db/types.ts';
+import { resetDb } from '../support/db.ts';
 
-// I22, part 1 (design sections 6 and 13): the schema applies from an empty database, applying it
-// again changes nothing, and every constraint of design section 6 rejects the row that breaks it
-// with a stable SQLSTATE and constraint name. The suite runs in a database of its own inside the
-// shared Postgres, so it does not depend on what global setup has or has not migrated.
+// I22 (design sections 6, 12 and 13). Part 1: the schema applies from an empty database, applying
+// it again changes nothing, and every constraint of design section 6 rejects the row that breaks
+// it with a stable SQLSTATE and constraint name. Part 2: the seed loads every case of design
+// section 12, loading it again changes nothing, and a coupon percentage that cannot be stored
+// aborts the load. The suite runs in a database of its own inside the shared Postgres, so it does
+// not depend on what global setup has or has not migrated.
 
 const adminUrl = inject('databaseUrl');
 const dbName = `schema_i22_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
@@ -861,5 +868,303 @@ describe('the largest legal cart', () => {
     );
     const error = await rejection(order({ total_minor: 2_147_483_648 }));
     expect(error.code).toBe('22003');
+  });
+});
+
+// ---- part 2: the seed ----------------------------------------------------------------------
+
+describe('the seed (I22, part 2)', () => {
+  const seedDir = path.resolve(import.meta.dirname, '../../seed');
+
+  // The tables above were filled by the constraint tests; the seed starts from empty ones.
+  beforeEach(async () => {
+    await resetDb(db);
+  });
+
+  async function counts() {
+    const { rows } = await sql<Record<string, number>>`
+      select (select count(*) from customers)::int as customers,
+             (select count(*) from discount_coupons)::int as coupons,
+             (select count(*) from products)::int as products,
+             (select count(*) from orders)::int as orders`.execute(db);
+    return rows[0];
+  }
+
+  async function seeded(): Promise<SeedData> {
+    const data = await loadSeedFiles(seedDir);
+    await seedDatabase(db, data);
+    return data;
+  }
+
+  // One customer with one coupon, enough to try a percentage the database cannot store.
+  const withCoupon = (percentage: number): SeedData => ({
+    customers: [
+      {
+        id: 'cus_ok',
+        name: 'Valid Customer',
+        email: 'ok@example.com',
+        deliveryCountry: 'GB',
+        orderCurrency: 'GBP',
+        completedOrdersCount: 0,
+        abandonedOrdersCount: 0,
+        discountCoupons: [
+          { code: 'FINE', expired: false, discountPercentage: 10, category: null },
+          { code: 'BAD', expired: false, discountPercentage: percentage, category: null },
+        ],
+      },
+    ],
+    products: [
+      {
+        id: 'prod_ok',
+        name: 'Valid Product',
+        shortDescription: 'A product that must not be inserted either',
+        inStock: 1,
+        allowSellingWhenOutOfStock: false,
+        category: null,
+        priceList: { gbpMinor: 100 },
+      },
+    ],
+  });
+
+  it('loads 5 customers, 6 coupons and 9 products into empty tables', async () => {
+    const data = await loadSeedFiles(seedDir);
+    expect(data.customers).toHaveLength(5);
+    expect(data.products).toHaveLength(9);
+    expect(await seedDatabase(db, data)).toEqual({ customers: 5, coupons: 6, products: 9 });
+    expect(await counts()).toEqual({ customers: 5, coupons: 6, products: 9, orders: 0 });
+  });
+
+  it('changes nothing when it runs twice', async () => {
+    const snapshot = async () => ({
+      customers: (await sql`select * from customers order by id`.execute(db)).rows,
+      coupons: (await sql`select * from discount_coupons order by customer_id, code`.execute(db))
+        .rows,
+      products: (await sql`select * from products order by id`.execute(db)).rows,
+    });
+    const data = await loadSeedFiles(seedDir);
+    await seedDatabase(db, data);
+    const before = await snapshot();
+
+    expect(await seedDatabase(db, data)).toEqual({ customers: 0, coupons: 0, products: 0 });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('leaves existing rows and every order alone when it runs again', async () => {
+    await seeded();
+    // What the module changes as it works: stock, counters and orders.
+    await sql`update products set in_stock = 0 where id = 'prod_armchair'`.execute(db);
+    await sql`update customers set completed_orders_count = 7 where id = 'cus_emma'`.execute(db);
+    await insert('orders', orderRow('cus_emma'));
+
+    expect(await seedDatabase(db, await loadSeedFiles(seedDir))).toEqual({
+      customers: 0,
+      coupons: 0,
+      products: 0,
+    });
+    const { rows } = await sql<{ stock: number; completed: number }>`
+      select (select in_stock from products where id = 'prod_armchair') as stock,
+             (select completed_orders_count from customers where id = 'cus_emma') as completed`.execute(
+      db,
+    );
+    expect(rows[0]).toEqual({ stock: 0, completed: 7 });
+    expect((await counts())?.orders).toBe(1);
+  });
+
+  it('holds every customer case of design section 12', async () => {
+    await seeded();
+    const { rows } = await sql`
+      select id, email, delivery_country, order_currency, completed_orders_count, abandoned_orders_count
+      from customers order by id`.execute(db);
+    expect(rows).toEqual([
+      {
+        id: 'cus_alice',
+        email: 'alice@example.com',
+        delivery_country: 'GB',
+        order_currency: 'GBP',
+        completed_orders_count: 3,
+        abandoned_orders_count: 1,
+      },
+      {
+        id: 'cus_brian',
+        email: 'brian@example.com',
+        delivery_country: 'IE',
+        order_currency: 'EUR',
+        completed_orders_count: 0,
+        abandoned_orders_count: 0,
+      },
+      // An IE customer paying in GBP, and a GB customer paying in EUR: both valid.
+      {
+        id: 'cus_ciara',
+        email: 'ciara@example.com',
+        delivery_country: 'IE',
+        order_currency: 'GBP',
+        completed_orders_count: 0,
+        abandoned_orders_count: 0,
+      },
+      {
+        id: 'cus_david',
+        email: 'david@example.com',
+        delivery_country: 'GB',
+        order_currency: 'EUR',
+        completed_orders_count: 0,
+        abandoned_orders_count: 0,
+      },
+      {
+        id: 'cus_emma',
+        email: 'emma@example.com',
+        delivery_country: 'GB',
+        order_currency: 'GBP',
+        completed_orders_count: 0,
+        abandoned_orders_count: 0,
+      },
+    ]);
+  });
+
+  it('holds every coupon case of design section 12', async () => {
+    await seeded();
+    const { rows } = await sql`
+      select customer_id, code, discount_bps, expired, category
+      from discount_coupons order by customer_id, code`.execute(db);
+    expect(rows).toEqual([
+      {
+        customer_id: 'cus_alice',
+        code: 'FURN15',
+        discount_bps: 1500,
+        expired: false,
+        category: 'furniture',
+      },
+      // Expired, so never eligible.
+      {
+        customer_id: 'cus_alice',
+        code: 'OLD20',
+        discount_bps: 2000,
+        expired: true,
+        category: null,
+      },
+      {
+        customer_id: 'cus_alice',
+        code: 'SAVE10',
+        discount_bps: 1000,
+        expired: false,
+        category: null,
+      },
+      {
+        customer_id: 'cus_brian',
+        code: 'ELEC5',
+        discount_bps: 500,
+        expired: false,
+        category: 'electronics',
+      },
+      // 12.5%: a fractional percentage that becomes whole basis points.
+      {
+        customer_id: 'cus_brian',
+        code: 'HALF',
+        discount_bps: 1250,
+        expired: false,
+        category: null,
+      },
+      // A furniture coupon for a customer who will try it on an electronics-only cart.
+      {
+        customer_id: 'cus_david',
+        code: 'NOMATCH',
+        discount_bps: 1000,
+        expired: false,
+        category: 'furniture',
+      },
+    ]);
+  });
+
+  it('holds every product case of design section 12', async () => {
+    await seeded();
+    const { rows } = await sql`
+      select id, category, in_stock, allow_selling_when_out_of_stock, price_gbp_minor, price_eur_minor
+      from products order by id`.execute(db);
+    const product = (
+      id: string,
+      category: string | null,
+      stock: number,
+      backorder: boolean,
+      gbp: number | null,
+      eur: number | null,
+    ) => ({
+      id,
+      category,
+      in_stock: stock,
+      allow_selling_when_out_of_stock: backorder,
+      price_gbp_minor: gbp,
+      price_eur_minor: eur,
+    });
+    expect(rows).toEqual([
+      // The last unit, for the stock race.
+      product('prod_armchair', 'furniture', 1, false, 19_900, 22_900),
+      // Sold out but sellable: negative stock is units on backorder.
+      product('prod_cable', 'electronics', 0, true, 1500, 1700),
+      product('prod_desk', 'furniture', 2, false, 24_900, 28_900),
+      // No category: a category coupon never matches it. EUR only.
+      product('prod_giftwrap', null, 50, false, null, 399),
+      product('prod_headphones', 'electronics', 25, false, 12_900, 14_900),
+      // GBP only: not purchasable by an EUR customer.
+      product('prod_laptop', 'electronics', 10, false, 89_900, null),
+      // Sold out and not sellable.
+      product('prod_monitor', 'electronics', 0, false, 24_900, 28_900),
+      product('prod_notebook', null, 100, false, 599, 699),
+      product('prod_sofa', 'furniture', 5, false, 49_900, 57_900),
+    ]);
+  });
+
+  it.each([0, 100, 10.001])(
+    'aborts on a coupon of %s percent, names the coupon and inserts nothing',
+    async (percentage) => {
+      const error = await rejection(seedDatabase(db, withCoupon(percentage)));
+      expect(error).toBeInstanceOf(SeedError);
+      expect(error).toMatchObject({ couponCode: 'BAD' });
+      expect(String((error as Error).message)).toContain('BAD');
+      expect(await counts()).toEqual({ customers: 0, coupons: 0, products: 0, orders: 0 });
+    },
+  );
+
+  it('accepts the extremes of the allowed range', async () => {
+    const data = withCoupon(99.99);
+    data.customers[0]?.discountCoupons.push({
+      code: 'TINY',
+      expired: false,
+      discountPercentage: 0.01,
+      category: 'furniture',
+    });
+    expect(await seedDatabase(db, data)).toEqual({ customers: 1, coupons: 3, products: 1 });
+    const { rows } = await sql<{ code: string; discount_bps: number }>`
+      select code, discount_bps from discount_coupons order by code`.execute(db);
+    expect(rows).toEqual([
+      { code: 'BAD', discount_bps: 9999 },
+      { code: 'FINE', discount_bps: 1000 },
+      { code: 'TINY', discount_bps: 1 },
+    ]);
+  });
+
+  describe('loadSeedFiles', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+      dir = await mkdtemp(path.join(tmpdir(), 'seed-test-'));
+      await cp(seedDir, dir, { recursive: true });
+    });
+
+    afterEach(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('rejects a file that is not JSON, naming the file', async () => {
+      await writeFile(path.join(dir, 'products.json'), '[ not json');
+      await expect(loadSeedFiles(dir)).rejects.toThrow(/products\.json is not valid JSON/);
+    });
+
+    it('rejects a value outside the brief shape, naming the file and where it is', async () => {
+      const customers = JSON.parse(await readFile(path.join(dir, 'customers.json'), 'utf8'));
+      customers[1].discountCoupons[0].category = 'toys';
+      await writeFile(path.join(dir, 'customers.json'), JSON.stringify(customers));
+      await expect(loadSeedFiles(dir)).rejects.toThrow(
+        /customers\.json is invalid at 1\.discountCoupons\.0\.category/,
+      );
+    });
   });
 });
