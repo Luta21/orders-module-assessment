@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start:api": "node --env-file-if-exists=../../.env src/server.ts",
+    "dev:api": "node --watch --env-file-if-exists=../../.env src/server.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
