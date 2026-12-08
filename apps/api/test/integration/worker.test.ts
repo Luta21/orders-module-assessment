@@ -293,6 +293,7 @@ describe('worker process (apps/api/src/worker.ts)', () => {
     expect(await proc.waitForExit(30_000), proc.output()).toBe(1);
     expect(proc.output()).toContain('worker failed to start');
     expect(proc.output()).toContain('pg-boss is not installed');
+    expect(proc.output()).toContain('npm run db:migrate');
   }, 60_000);
 
   it('exits non-zero and names the variable when the environment is invalid', async () => {

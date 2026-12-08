@@ -27,7 +27,10 @@ const db = createDb(config.databaseUrl, {
 const boss = await createWorkerBoss(config, {
   onError: (err) => log.error({ errorName: err.name }, 'pg-boss error'),
 }).catch(async (err: unknown) => {
-  log.error({ err }, 'worker failed to start');
+  log.error(
+    { err },
+    'worker failed to start: if the database is new, run npm run db:migrate first',
+  );
   await db.destroy();
   return process.exit(1);
 });
