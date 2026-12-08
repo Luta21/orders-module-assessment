@@ -450,20 +450,20 @@ describe('pg-boss 12.41.0 characterisation', () => {
           retryDelayMax: 90,
           heartbeatSeconds: 12,
         });
-        // The type of updateQueue leaves out retryDelayMax and heartbeatSeconds, but the library
-        // accepts both at run time: retryDelayMax only together with retryBackoff: true.
-        const loose = admin as unknown as {
-          updateQueue(name: string, options: object): Promise<void>;
-        };
-        await expect(loose.updateQueue(main, { retryDelayMax: 20 })).rejects.toThrow(
+        // updateQueue's type accepts retryDelayMax and heartbeatSeconds (null clears them), and
+        // the library requires retryBackoff: true for retryDelayMax. `policy` is not in the type.
+        await expect(admin.updateQueue(main, { retryDelayMax: 20 })).rejects.toThrow(
           /retryDelayMax can only be set if retryBackoff is true/,
         );
-        await loose.updateQueue(main, { retryBackoff: true, retryDelayMax: 20 });
-        await loose.updateQueue(main, { heartbeatSeconds: 30 });
+        await admin.updateQueue(main, { retryBackoff: true, retryDelayMax: 20 });
+        await admin.updateQueue(main, { heartbeatSeconds: 30 });
         expect(await admin.getQueue(main)).toMatchObject({
           retryDelayMax: 20,
           heartbeatSeconds: 30,
         });
+        const loose = admin as unknown as {
+          updateQueue(name: string, options: object): Promise<void>;
+        };
         await expect(loose.updateQueue(main, { policy: 'short' })).rejects.toThrow(
           /policy cannot be changed after creation/,
         );
