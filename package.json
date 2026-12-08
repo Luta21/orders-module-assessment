@@ -10,6 +10,7 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev:api -w @orders/api\" \"npm run dev -w @orders/web\"",
     "start:api": "npm run start:api -w @orders/api",
     "dev:api": "npm run dev:api -w @orders/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
