@@ -121,6 +121,7 @@ If the design is wrong or incomplete, **change the design first** (and log the d
 - **Resolved on 2026-12-08 (see D-012 to D-016):** quality bar reading, the signed-webhook simulator, what ships in the repository, and publication of the brief's text.
 - **Still to confirm with the user:** that `analysis.md` and `stack-research.md` stay out of the repository. The user's ship list named only the README, `AGENTS.md`, diagrams and design, so they are assumed unshipped and are gitignored in P2.
 - Before anything ships, check every shipped document for personal or unrelated data (AI4).
+- **Decide before P14:** the commit author in the local history comes from the user's global git configuration and identifies them personally. Publish the history as it is, or rewrite it with a neutral author before the repository is shared (DL1, AI4). Nothing is pushed until the user asks.
 - Open research (carried from `analysis.md` §7, owned by P4): is VAT rounded per line or per invoice, and does a discount apply before VAT? `design.md` C6 assumes per-order VAT on the discounted net; confirm against HMRC and Revenue guidance.
 - Not verified: whether a user-level `~/.claude/CLAUDE.md` counts as "above" the working directory and so blocks this file from auto-loading. Check at the start of the next session that this file is in context; if it is not, import it from a project `CLAUDE.md` containing `@AGENTS.md` (that file would ship in the repo).
 
