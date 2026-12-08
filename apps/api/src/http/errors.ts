@@ -1,0 +1,62 @@
+import { hasZodFastifySchemaValidationErrors } from '@fastify/type-provider-zod';
+import { ERROR_CATALOGUE, type ErrorCode } from '@orders/shared';
+
+// An error the API means to send to the client: a stable catalogue code, an optional
+// human-readable detail and optional extra members for the problem body (for example
+// the product that is short of stock). Never put request values in `detail`.
+export class AppError extends Error {
+  code: ErrorCode;
+  detail?: string;
+  extra?: Record<string, unknown>;
+
+  constructor(code: ErrorCode, detail?: string, extra?: Record<string, unknown>) {
+    super(detail ?? ERROR_CATALOGUE[code].title);
+    this.name = 'AppError';
+    this.code = code;
+    this.detail = detail;
+    this.extra = extra;
+  }
+}
+
+type Classified = { code: ErrorCode; detail?: string; extra?: Record<string, unknown> };
+
+function clientStatusOf(err: unknown): number | undefined {
+  if (typeof err !== 'object' || err === null || !('statusCode' in err)) return undefined;
+  return typeof err.statusCode === 'number' ? err.statusCode : undefined;
+}
+
+// Order of the mapping: our own errors; a Zod validation failure; any other Fastify client
+// error (malformed JSON, unsupported media type, body too large); everything else is 500.
+// No text of a non-AppError ever reaches the client: parser errors can quote the body.
+function classify(err: unknown): Classified {
+  if (err instanceof AppError) return { code: err.code, detail: err.detail, extra: err.extra };
+
+  if (hasZodFastifySchemaValidationErrors(err)) {
+    const errors = err.validation.map((issue) => ({
+      path: issue.instancePath.split('/').filter(Boolean).join('.'),
+      message: issue.message ?? 'Invalid value',
+    }));
+    return { code: 'validation_error', extra: { errors } };
+  }
+
+  const status = clientStatusOf(err);
+  if (status !== undefined && status >= 400 && status < 500) return { code: 'validation_error' };
+
+  return { code: 'internal_error' };
+}
+
+// RFC 9457 problem body with the catalogue's stable `code`. Extras are added first so they
+// can never replace the reserved members, and a 5xx answer never carries a detail.
+export function toProblem(
+  err: unknown,
+  requestId: string,
+): { status: number; body: Record<string, unknown> } {
+  const { code, detail, extra } = classify(err);
+  const { status, title } = ERROR_CATALOGUE[code];
+
+  const body: Record<string, unknown> = { ...extra };
+  delete body.detail;
+  Object.assign(body, { type: 'about:blank', title, status, code, requestId });
+  if (detail !== undefined && status < 500) body.detail = detail;
+  return { status, body };
+}
