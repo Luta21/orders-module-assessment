@@ -6,6 +6,7 @@
   "scripts": {
     "start:api": "node --env-file-if-exists=../../.env src/server.ts",
     "dev:api": "node --watch --env-file-if-exists=../../.env src/server.ts",
+    "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
