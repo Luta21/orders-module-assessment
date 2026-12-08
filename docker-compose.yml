@@ -11,7 +11,8 @@ services:
       POSTGRES_PASSWORD: orders
       POSTGRES_DB: orders
     ports:
-      - '127.0.0.1:5432:5432'
+      # Host port 5433, not 5432, so a Postgres already installed on the host does not clash.
+      - '127.0.0.1:5433:5432'
     volumes:
       # PostgreSQL 18 images keep data in a version-specific subdirectory, so the volume
       # is mounted one level up, at /var/lib/postgresql, not at .../data.
