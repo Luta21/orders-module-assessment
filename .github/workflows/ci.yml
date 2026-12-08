@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint and format check
+        run: npm run lint
+
+      # The integration project starts Postgres 18 through Testcontainers; Docker is
+      # available on the hosted runner, so no service container is configured here.
+      - name: Test
+        run: npm test
+
+      - name: Build the web app
+        run: npm run build -w @orders/web

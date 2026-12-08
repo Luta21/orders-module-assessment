@@ -25,7 +25,9 @@ export async function rawBodyPlugin(app: FastifyInstance): Promise<void> {
     // parseAs 'buffer' delivers a Buffer; the type is wider, hence the normalisation.
     const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
     request.rawBody = bytes;
-    parseJson(request, bytes.toString('utf8'), done);
+    // Fastify types the default parser as a callback or promise form; the callback form
+    // used here never returns a promise, so `void` records that the result is not awaited.
+    void parseJson(request, bytes.toString('utf8'), done);
   });
 }
 

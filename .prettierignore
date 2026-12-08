@@ -1,0 +1,14 @@
+# Not formatted by Prettier: build output, the lockfile, local tool state, and the
+# hand-written project documents (their tables and line breaks are deliberate).
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+.claude/
+.claude-flow/
+.swarm/
+.idea/
+docs/
+AGENTS.md
