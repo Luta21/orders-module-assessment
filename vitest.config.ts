@@ -12,6 +12,12 @@ export default defineConfig({
           include: ['packages/shared/src/**/*.test.ts'],
         },
       },
+      {
+        test: {
+          name: 'api-unit',
+          include: ['apps/api/src/**/*.test.ts'],
+        },
+      },
     ],
   },
 });
