@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Environment (only the example file is tracked)
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+
+# Local tool state (not part of the project)
+.idea/
+.swarm/
+.claude-flow/
+ruvector.db
+
+# Unshipped documents (AGENTS.md section 2, D-014, D-015)
+docs/spec.md
+docs/analysis.md
+docs/stack-research.md
+docs/working/
+docs/plans/
