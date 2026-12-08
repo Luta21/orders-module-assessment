@@ -18,6 +18,18 @@ export default defineConfig({
           include: ['apps/api/src/**/*.test.ts'],
         },
       },
+      {
+        // Real Postgres (Testcontainers, or TEST_DATABASE_URL). Files run one at a time
+        // because they share one database; a test that waits on a lock needs the time.
+        test: {
+          name: 'api-integration',
+          include: ['apps/api/test/integration/**/*.test.ts'],
+          globalSetup: ['apps/api/test/support/globalSetup.ts'],
+          fileParallelism: false,
+          testTimeout: 60_000,
+          hookTimeout: 120_000,
+        },
+      },
     ],
   },
 });

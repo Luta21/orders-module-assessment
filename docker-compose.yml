@@ -1,0 +1,32 @@
+# Local development services. The API and worker run on the host (npm run dev); only
+# Postgres and the mail catcher run here. Ports are bound to the loopback interface:
+# the development credentials below are public.
+name: orders
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders
+      POSTGRES_DB: orders
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      # PostgreSQL 18 images keep data in a version-specific subdirectory, so the volume
+      # is mounted one level up, at /var/lib/postgresql, not at .../data.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U orders -d orders']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - '127.0.0.1:1025:1025' # SMTP
+      - '127.0.0.1:8025:8025' # web UI and HTTP API
+
+volumes:
+  pgdata:
