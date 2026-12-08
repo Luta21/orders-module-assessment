@@ -1,0 +1,68 @@
+import type { QueueName } from '@orders/shared';
+import type { FastifyBaseLogger } from 'fastify';
+import type { Kysely } from 'kysely';
+import type { Job, PgBoss, WorkOptions } from 'pg-boss';
+import type { Config } from '../config/index.ts';
+import type { Database } from '../db/types.ts';
+
+// The worker's table of consumers (design section 10): one entry per queue, each with the
+// handler that works its jobs and, for a cron queue, the schedule that feeds it. The API never
+// imports this: only the worker process registers handlers.
+
+// What the Fastify logger and a pino instance both are, so the API and the worker log alike.
+export type Logger = FastifyBaseLogger;
+
+export type HandlerContext = {
+  db: Kysely<Database>;
+  config: Config;
+  log: Logger;
+};
+
+export type HandlerEntry = {
+  queue: QueueName;
+  // Receives the jobs of one fetch: an array of one unless `work.batchSize` says otherwise
+  // (PB-12). Returning normally completes the jobs; throwing leaves the retry to the library
+  // (PB-9). Delivery is at-least-once, so a handler is idempotent (AGENTS.md section 6).
+  handle: (jobs: Job[], ctx: HandlerContext) => Promise<void>;
+  // For a cron queue: the cron expression, read from the configuration. Registering is an
+  // upsert on the queue, so every worker, and every restart, may do it (PB-11).
+  schedule?: { cron: (config: Config) => string };
+  // Passed to `boss.work` as given; the library's defaults apply to what is left out.
+  work?: Pick<WorkOptions, 'pollingIntervalSeconds' | 'batchSize' | 'localConcurrency'>;
+};
+
+// The consumers of the worker. Empty in P3: each later phase appends the entry of its queue
+// (an entry per queue, so no queue is ever worked by a no-op).
+export const HANDLER_ENTRIES: HandlerEntry[] = [];
+
+// Starts a worker per entry, and its schedule if it has one. The queues must exist already: they
+// are installed by `db:migrate`, never by a worker. A handler that throws is logged, with the
+// queue and the job ids and no job data, and the error goes on to the library, which retries or
+// dead-letters the job (design section 10).
+export async function registerHandlers(
+  boss: PgBoss,
+  entries: HandlerEntry[],
+  ctx: HandlerContext,
+): Promise<{ registered: QueueName[] }> {
+  const seen = new Set<QueueName>();
+  for (const { queue } of entries) {
+    if (seen.has(queue)) throw new Error(`more than one handler for ${queue}`);
+    seen.add(queue);
+  }
+
+  const registered: QueueName[] = [];
+  for (const entry of entries) {
+    const log = ctx.log.child({ queue: entry.queue });
+    await boss.work<object>(entry.queue, entry.work ?? {}, async (jobs) => {
+      try {
+        await entry.handle(jobs, { ...ctx, log });
+      } catch (err) {
+        log.error({ err, jobIds: jobs.map((job) => job.id) }, 'job handler failed');
+        throw err;
+      }
+    });
+    if (entry.schedule) await boss.schedule(entry.queue, entry.schedule.cron(ctx.config));
+    registered.push(entry.queue);
+  }
+  return { registered };
+}
