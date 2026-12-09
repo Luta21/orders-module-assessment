@@ -276,6 +276,9 @@ describe('worker process (apps/api/src/worker.ts)', () => {
       // Whatever the shipped registry works: each phase appends its queue to it.
       queues: HANDLER_ENTRIES.map((entry) => entry.queue),
     });
+    // And the two queues of P7 are among them: the delayed expiry job and the cron sweeper.
+    const started = JSON.parse(line) as { queues: string[] };
+    expect(started.queues).toEqual(expect.arrayContaining([QUEUES.expire, QUEUES.sweep]));
 
     const startedAt = Date.now();
     expect(await proc.stop('SIGTERM')).toBe(0);
