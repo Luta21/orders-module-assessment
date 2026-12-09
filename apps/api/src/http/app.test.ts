@@ -24,6 +24,9 @@ function makeApp(
   const config = loadConfig({ ...baseEnv, LOG_LEVEL: options.logLevel ?? 'silent' });
   const app = buildApp({
     config,
+    // These tests never reach a route that uses the database or the producer, so neither is built.
+    db: undefined as never,
+    boss: undefined as never,
     readiness: options.readiness ?? (async () => {}),
     lifecycle: options.lifecycle ?? { draining: false },
     logStream: options.logStream,

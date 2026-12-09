@@ -13,6 +13,9 @@ function makeApp() {
   });
   const app = buildApp({
     config,
+    // These tests never reach a route that uses the database or the producer, so neither is built.
+    db: undefined as never,
+    boss: undefined as never,
     readiness: async () => {},
     lifecycle: { draining: false },
   });

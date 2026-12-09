@@ -56,7 +56,7 @@ const readiness = withTimeout(
   READINESS_TIMEOUT_MS,
 );
 
-const app = buildApp({ config, readiness, lifecycle });
+const app = buildApp({ config, db, boss, readiness, lifecycle });
 
 try {
   await app.listen({ host: '127.0.0.1', port: config.apiPort });

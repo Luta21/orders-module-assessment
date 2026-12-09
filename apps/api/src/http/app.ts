@@ -1,15 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { serializerCompiler, validatorCompiler } from '@fastify/type-provider-zod';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import type { Kysely } from 'kysely';
+import type { PgBoss } from 'pg-boss';
 import type { Config } from '../config/index.ts';
+import type { Database } from '../db/types.ts';
 import { AppError, toProblem } from './errors.ts';
 import { loggerOptions } from './logging.ts';
+import { customerRoutes } from './routes/customers.ts';
 import { healthRoutes } from './routes/health.ts';
+import { productRoutes } from './routes/products.ts';
 
-// Grows phase by phase: P3 adds the pg-boss check to `readiness`, P5 onwards add the
-// database, queues and ports.
+// Grows phase by phase: P5 adds the database and the job producer; later phases add the
+// ports (payment simulator, email sender, refund provider).
 export type AppDeps = {
   config: Config;
+  db: Kysely<Database>;
+  // The started producer: a service enqueues through it inside its own transaction.
+  boss: PgBoss;
   readiness: () => Promise<void>;
   lifecycle: { draining: boolean };
   // Test seam: where the logger writes. Defaults to stdout.
@@ -50,6 +58,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     sendProblem(request, reply, new AppError('not_found')),
   );
 
-  app.register(async (api) => healthRoutes(api, deps), { prefix: '/api' });
+  app.register(
+    async (api) => {
+      healthRoutes(api, deps);
+      customerRoutes(api, deps);
+      productRoutes(api, deps);
+    },
+    { prefix: '/api' },
+  );
   return app;
 }
