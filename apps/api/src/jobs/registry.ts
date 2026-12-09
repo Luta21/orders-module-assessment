@@ -11,6 +11,7 @@ import { cleanupEntry } from './handlers/cleanup.ts';
 import { emailEntry } from './handlers/emailConfirmation.ts';
 import { emailDlqEntry } from './handlers/emailDeadLetter.ts';
 import { expireEntry } from './handlers/expire.ts';
+import { refundEntry } from './handlers/refund.ts';
 import { sweepEntry } from './handlers/sweep.ts';
 
 // The worker's table of consumers (design section 10): one entry per queue, each with the
@@ -46,7 +47,7 @@ export type HandlerEntry = {
 // The consumers of the worker: each phase appends the entry of its queue (an entry per queue, so no
 // queue is ever worked by a no-op). The webhook delivery of the payment simulator came in P6, the
 // delayed expiry job, the cron sweeper and the daily cleanup in P7, and the confirmation email with
-// its dead-letter handler in P8.
+// its dead-letter handler in P8, the refund in P9.
 export const HANDLER_ENTRIES: HandlerEntry[] = [
   deliveryEntry,
   expireEntry,
@@ -54,6 +55,7 @@ export const HANDLER_ENTRIES: HandlerEntry[] = [
   cleanupEntry,
   emailEntry,
   emailDlqEntry,
+  refundEntry,
 ];
 
 // Starts a worker per entry, and its schedule if it has one. The queues must exist already: they
