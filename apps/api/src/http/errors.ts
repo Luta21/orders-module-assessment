@@ -25,11 +25,28 @@ function clientStatusOf(err: unknown): number | undefined {
   return typeof err.statusCode === 'number' ? err.statusCode : undefined;
 }
 
-// Order of the mapping: our own errors; a Zod validation failure; any other Fastify client
-// error (malformed JSON, unsupported media type, body too large); everything else is 500.
-// No text of a non-AppError ever reaches the client: parser errors can quote the body.
+// The SQLSTATE the `pg` driver puts in the `code` of a database error. Other libraries use `code`
+// too (Fastify's `FST_ERR_*`, Node's `ECONNRESET`), so only the exact five-character states below
+// are read as one.
+const RETRYABLE_SQLSTATES: ReadonlySet<string> = new Set([
+  '40P01', // deadlock detected
+  '40001', // serialization failure
+]);
+
+function isRetryableDatabaseError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null || !('code' in err)) return false;
+  return typeof err.code === 'string' && RETRYABLE_SQLSTATES.has(err.code);
+}
+
+// Order of the mapping: our own errors; a deadlock or serialization failure (the database rolled the
+// transaction back, so the same request can succeed on a retry: 503); a Zod validation failure; any
+// other Fastify client error (malformed JSON, unsupported media type, body too large); everything
+// else is 500. No text of a non-AppError ever reaches the client: parser errors can quote the body,
+// and a database error can quote a row.
 function classify(err: unknown): Classified {
   if (err instanceof AppError) return { code: err.code, detail: err.detail, extra: err.extra };
+
+  if (isRetryableDatabaseError(err)) return { code: 'service_unavailable' };
 
   if (hasZodFastifySchemaValidationErrors(err)) {
     const errors = err.validation.map((issue) => ({

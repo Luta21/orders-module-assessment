@@ -107,3 +107,44 @@ describe('toProblem', () => {
     expect(body.code).toBe('internal_error');
   });
 });
+
+// A database error is told apart by its SQLSTATE, the `code` the `pg` driver puts on it (design
+// section 6). A deadlock or a serialisation failure rolled the transaction back, and the same request
+// can succeed on a retry, so it is the retryable 503; any other database error is a bug or an outage
+// and stays a 500.
+describe('toProblem: database errors', () => {
+  const databaseError = (code: string, message = 'driver text with "secret" in it') =>
+    Object.assign(new Error(message), { code, severity: 'ERROR' });
+
+  it.each([
+    ['a deadlock', '40P01'],
+    ['a serialisation failure', '40001'],
+  ])('maps %s (%s) to 503 service_unavailable', (_label, code) => {
+    const { status, body } = toProblem(databaseError(code), 'r1');
+    expect(status).toBe(503);
+    expect(body).toMatchObject({ code: 'service_unavailable', status: 503, requestId: 'r1' });
+    expect(body).not.toHaveProperty('detail');
+    expect(JSON.stringify(body)).not.toContain('secret');
+  });
+
+  it.each(['23505', '23503', '23514', '57P01', '08006', '42P01'])(
+    'keeps SQLSTATE %s a 500 internal_error with no detail',
+    (code) => {
+      const { status, body } = toProblem(databaseError(code), 'r1');
+      expect(status).toBe(500);
+      expect(body.code).toBe('internal_error');
+      expect(body).not.toHaveProperty('detail');
+      expect(JSON.stringify(body)).not.toContain('secret');
+    },
+  );
+
+  it('does not mistake another library code for a SQLSTATE', () => {
+    expect(toProblem(databaseError('ECONNRESET'), 'r1').status).toBe(500);
+    expect(toProblem(databaseError('40P011'), 'r1').status).toBe(500);
+    expect(toProblem(databaseError('x40001'), 'r1').status).toBe(500);
+  });
+
+  it('does not treat a non-string code as a SQLSTATE', () => {
+    expect(toProblem(Object.assign(new Error('x'), { code: 40001 }), 'r1').status).toBe(500);
+  });
+});
