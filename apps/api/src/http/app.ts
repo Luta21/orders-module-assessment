@@ -6,6 +6,7 @@ import type { PgBoss } from 'pg-boss';
 import type { Config } from '../config/index.ts';
 import type { Database } from '../db/types.ts';
 import type { PaymentProvider } from '../modules/payments/ports.ts';
+import { simulatorRoutes } from '../modules/simulator/routes.ts';
 import { AppError, toProblem } from './errors.ts';
 import { loggerOptions } from './logging.ts';
 import { customerRoutes } from './routes/customers.ts';
@@ -70,6 +71,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       productRoutes(api, deps);
       orderRoutes(api, deps);
       paymentRoutes(api, deps);
+      // The simulated bank exists only where it is switched on; elsewhere the path is the generic 404.
+      if (deps.config.simulatorEnabled) simulatorRoutes(api, deps);
     },
     { prefix: '/api' },
   );
