@@ -21,6 +21,11 @@ import type { ColumnType, Generated, GeneratedAlways, Selectable } from 'kysely'
 // timestamptz comes back from `pg` as a Date; a write may pass a Date or the text of a timestamp.
 type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+// A timestamptz with a database default (`created_at`): the same, and an insert may leave it out.
+// Not `Generated<Timestamp>`: Kysely's `Generated<S>` is `ColumnType<S, S | undefined, S>`, so a
+// ColumnType inside it makes the type a read gives back the ColumnType object, not a Date.
+type TimestampDefault = ColumnType<Date, Date | string | undefined, Date | string>;
+
 // jsonb is written as text (JSON.stringify) and read back parsed.
 type Json<T> = ColumnType<T, string, string>;
 
@@ -73,7 +78,7 @@ export interface OrdersTable {
   coupon_code: string | null;
   coupon_discount_bps: number | null;
   coupon_category: Category | null;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampDefault;
   expires_at: Timestamp;
   paid_at: Timestamp | null;
   expired_at: Timestamp | null;
@@ -101,7 +106,7 @@ export interface PaymentAttemptsTable {
   amount_minor: number;
   currency: Currency;
   failure_reason: string | null;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampDefault;
   completed_at: Timestamp | null;
 }
 
@@ -118,7 +123,7 @@ export interface RefundsTable {
   failure_reason: string | null;
   // A flag, not a status: set while nobody has a definite answer from the provider.
   unresolved_at: Timestamp | null;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampDefault;
   completed_at: Timestamp | null;
 }
 
@@ -136,7 +141,7 @@ export interface EmailNotificationsTable {
   last_error: ColumnType<NotificationError | null, string | null, string | null>;
   message_id: string | null;
   sent_at: Timestamp | null;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampDefault;
 }
 
 export interface OrderEventsTable {
@@ -146,7 +151,7 @@ export interface OrderEventsTable {
   type: EventType;
   actor: EventActor;
   data: Json<Record<string, unknown>>;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampDefault;
 }
 
 export interface IdempotencyKeysTable {
@@ -154,20 +159,20 @@ export interface IdempotencyKeysTable {
   key: string;
   request_hash: string;
   order_id: string | null;
-  created_at: Generated<Timestamp>;
+  created_at: TimestampDefault;
 }
 
 export interface WebhookEventsTable {
   provider: string;
   event_id: string;
-  received_at: Generated<Timestamp>;
+  received_at: TimestampDefault;
 }
 
 export interface SimulatorDecisionsTable {
   provider_reference: string;
   decision: string;
   event_id: string;
-  decided_at: Generated<Timestamp>;
+  decided_at: TimestampDefault;
 }
 
 export interface Database {
