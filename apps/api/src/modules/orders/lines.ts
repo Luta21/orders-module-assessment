@@ -6,7 +6,10 @@
 // The result is sorted by product id, so every request takes its stock locks in one order (design
 // section 6, "Lock order") and the idempotency hash is the same for the same cart however the
 // customer ordered it. The sort is by code unit, never by locale: a locale order could differ
-// between two runtimes, and the order only has to be the same everywhere, not pleasant.
+// between two runtimes, and the order only has to be the same everywhere, not pleasant. The
+// comparator is `compareProductIds`, the one every multi-row lock in the module uses.
+
+import { compareProductIds } from '../catalog/productOrder.ts';
 
 export type RawLine = { productId: string; quantity: number };
 
@@ -51,6 +54,6 @@ export function normaliseLines(raw: readonly RawLine[]): NormalisedLines {
 
   const lines = [...merged]
     .map(([productId, quantity]) => ({ productId, quantity }))
-    .sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
+    .sort((a, b) => compareProductIds(a.productId, b.productId));
   return { ok: true, lines };
 }
