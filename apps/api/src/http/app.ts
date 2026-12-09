@@ -9,6 +9,7 @@ import { AppError, toProblem } from './errors.ts';
 import { loggerOptions } from './logging.ts';
 import { customerRoutes } from './routes/customers.ts';
 import { healthRoutes } from './routes/health.ts';
+import { orderRoutes } from './routes/orders.ts';
 import { productRoutes } from './routes/products.ts';
 
 // Grows phase by phase: P5 adds the database and the job producer; later phases add the
@@ -63,6 +64,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       healthRoutes(api, deps);
       customerRoutes(api, deps);
       productRoutes(api, deps);
+      orderRoutes(api, deps);
     },
     { prefix: '/api' },
   );
