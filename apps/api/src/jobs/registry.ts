@@ -4,8 +4,11 @@ import type { Kysely } from 'kysely';
 import type { Job, PgBoss, WorkOptions } from 'pg-boss';
 import type { Config } from '../config/index.ts';
 import type { Database } from '../db/types.ts';
+import type { EmailSender } from '../modules/notifications/ports.ts';
 import { deliveryEntry } from '../modules/simulator/delivery.ts';
 import { cleanupEntry } from './handlers/cleanup.ts';
+import { emailEntry } from './handlers/emailConfirmation.ts';
+import { emailDlqEntry } from './handlers/emailDeadLetter.ts';
 import { expireEntry } from './handlers/expire.ts';
 import { sweepEntry } from './handlers/sweep.ts';
 
@@ -20,6 +23,8 @@ export type HandlerContext = {
   db: Kysely<Database>;
   config: Config;
   log: Logger;
+  // The port the confirmation email goes out through: SMTP in the worker, a fake in tests.
+  email: EmailSender;
 };
 
 export type HandlerEntry = {
@@ -37,12 +42,15 @@ export type HandlerEntry = {
 
 // The consumers of the worker: each phase appends the entry of its queue (an entry per queue, so no
 // queue is ever worked by a no-op). The webhook delivery of the payment simulator came in P6, the
-// delayed expiry job, the cron sweeper and the daily cleanup in P7.
+// delayed expiry job, the cron sweeper and the daily cleanup in P7, and the confirmation email with
+// its dead-letter handler in P8.
 export const HANDLER_ENTRIES: HandlerEntry[] = [
   deliveryEntry,
   expireEntry,
   sweepEntry,
   cleanupEntry,
+  emailEntry,
+  emailDlqEntry,
 ];
 
 // Starts a worker per entry, and its schedule if it has one. The queues must exist already: they

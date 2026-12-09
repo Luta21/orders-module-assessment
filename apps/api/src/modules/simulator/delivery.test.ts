@@ -4,6 +4,7 @@ import type { Job } from 'pg-boss';
 import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, type Config } from '../../config/index.ts';
+import { FakeEmailSender } from '../notifications/fakeSender.ts';
 import { verifySignature } from '../payments/webhookSignature.ts';
 import type { DeliveryData } from './decisions.ts';
 import { deliverWebhook, deliveryEntry } from './delivery.ts';
@@ -376,6 +377,7 @@ describe('the handler entry', () => {
       db: undefined as never,
       config,
       log: captureLog().log,
+      email: new FakeEmailSender(),
     });
 
     expect(calls.map((call) => (JSON.parse(bodyOf(call)) as { id: string }).id)).toEqual([
@@ -392,6 +394,7 @@ describe('the handler entry', () => {
         db: undefined as never,
         config,
         log: captureLog().log,
+        email: new FakeEmailSender(),
       }),
     ).rejects.toThrow('503');
   });
@@ -403,6 +406,7 @@ describe('the handler entry', () => {
         db: undefined as never,
         config,
         log: captureLog().log,
+        email: new FakeEmailSender(),
       }),
     ).resolves.toBeUndefined();
   });

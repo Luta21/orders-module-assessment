@@ -19,13 +19,14 @@ function isNotificationKind(kind: string): kind is NotificationKind {
 const iso = (date: Date): string => date.toISOString();
 const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
 
-// `<class>`, then ` (<smtpCode>)` when there is a code, then `: <text>` when there is text. The text
-// was cut and had its addresses replaced when it was stored.
+// `<class>`, then ` (<smtpCode>)` when the server sent a code. The reply text is stored on the row
+// (cut, with addresses replaced) but the order page never shows it (design section 8, "Confirmation
+// email"): what staff need is the kind of failure and the attempt count, and a reply is free text
+// written by a server we do not control.
 function describeError(error: NotificationError | null): string | null {
   if (error === null) return null;
   const code = error.smtpCode === null ? '' : ` (${String(error.smtpCode)})`;
-  const text = error.text === '' ? '' : `: ${error.text}`;
-  return `${error.class}${code}${text}`;
+  return `${error.class}${code}`;
 }
 
 export async function loadOrderDetail(

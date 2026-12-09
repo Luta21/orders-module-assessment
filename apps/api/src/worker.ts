@@ -1,9 +1,12 @@
+import { QUEUES } from '@orders/shared';
 import pino from 'pino';
 import { loadConfigOrExit } from './config/index.ts';
 import { createDb } from './db/client.ts';
 import { createWorkerBoss } from './jobs/boss.ts';
+import { resolveQueueSpec } from './jobs/queues.ts';
 import { HANDLER_ENTRIES, registerHandlers } from './jobs/registry.ts';
 import { installShutdown } from './lifecycle.ts';
+import { SmtpEmailSender } from './modules/notifications/smtpSender.ts';
 
 // The worker entrypoint (design sections 10 and 14): consumes the queues, owns the cron schedules
 // and runs pg-boss supervision. It installs nothing: the pg-boss schema and the queues come from
@@ -35,7 +38,15 @@ const boss = await createWorkerBoss(config, {
   return process.exit(1);
 });
 
-const { registered } = await registerHandlers(boss, HANDLER_ENTRIES, { db, config, log });
+// The SMTP call gets the same time limit as the queue's call timeout (design section 10: 15 s,
+// overridable by CALL_TIMEOUT_SECONDS for tests).
+const email = new SmtpEmailSender({
+  host: config.smtpHost,
+  port: config.smtpPort,
+  callTimeoutMs: (resolveQueueSpec(QUEUES.email, config).callTimeoutSeconds ?? 15) * 1000,
+});
+
+const { registered } = await registerHandlers(boss, HANDLER_ENTRIES, { db, config, log, email });
 log.info({ queues: registered, env: config.nodeEnv }, 'worker started');
 
 installShutdown({

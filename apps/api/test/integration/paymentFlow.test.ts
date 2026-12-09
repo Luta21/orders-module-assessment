@@ -17,6 +17,7 @@ import {
 } from '../../src/jobs/boss.ts';
 import { enqueue } from '../../src/jobs/enqueue.ts';
 import { registerHandlers } from '../../src/jobs/registry.ts';
+import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
 import type { DeliveryData } from '../../src/modules/simulator/decisions.ts';
 import { deliveryEntry } from '../../src/modules/simulator/delivery.ts';
 import { SimulatedPaymentProvider } from '../../src/modules/simulator/provider.ts';
@@ -70,7 +71,7 @@ beforeAll(async () => {
     worker,
     // The shipped entry, polling twice a second so a test does not wait on the default.
     [{ ...deliveryEntry, work: { pollingIntervalSeconds: 0.5 } }],
-    { db, config, log: pino({ level: 'silent' }) },
+    { db, config, log: pino({ level: 'silent' }), email: new FakeEmailSender() },
   );
 }, 120_000);
 

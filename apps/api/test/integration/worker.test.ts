@@ -23,6 +23,7 @@ import {
   type HandlerContext,
   type HandlerEntry,
 } from '../../src/jobs/registry.ts';
+import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
 import { spawnProcess, type SpawnedProcess } from '../support/procs.ts';
 
 // The worker skeleton (design sections 10 and 14): the registry hands jobs of a queue to its
@@ -147,7 +148,7 @@ describe('registerHandlers', () => {
         return Promise.resolve();
       },
     };
-    const ctx: HandlerContext = { db, config, log };
+    const ctx: HandlerContext = { db, config, log, email: new FakeEmailSender() };
 
     expect(await registerHandlers(worker, [entry], ctx)).toEqual({ registered: [QUEUES.cleanup] });
 
@@ -175,7 +176,7 @@ describe('registerHandlers', () => {
       work: { pollingIntervalSeconds: 0.5 },
       handle: () => Promise.reject(new Error('boom')),
     };
-    await registerHandlers(worker, [entry], { db, config, log });
+    await registerHandlers(worker, [entry], { db, config, log, email: new FakeEmailSender() });
 
     const id = await send(QUEUES.cleanup, { n: 2 });
     const job = await eventually(async () => {
@@ -202,16 +203,21 @@ describe('registerHandlers', () => {
       schedule: { cron: (c) => c.sweepCron },
     };
 
-    await registerHandlers(worker, [entry], { db, config, log });
+    await registerHandlers(worker, [entry], { db, config, log, email: new FakeEmailSender() });
     expect(await worker.getSchedules(QUEUES.sweep)).toMatchObject([{ cron: '* * * * *' }]);
 
     // A restart, or a second worker: still one schedule.
-    await registerHandlers(worker, [entry], { db, config, log });
+    await registerHandlers(worker, [entry], { db, config, log, email: new FakeEmailSender() });
     expect(await worker.getSchedules(QUEUES.sweep)).toHaveLength(1);
 
     // A changed SWEEP_CRON replaces the stored expression rather than adding a second one.
     const changed = configFor(databaseUrl, { SWEEP_CRON: '*/5 * * * *' });
-    await registerHandlers(worker, [entry], { db, config: changed, log });
+    await registerHandlers(worker, [entry], {
+      db,
+      config: changed,
+      log,
+      email: new FakeEmailSender(),
+    });
     expect(await worker.getSchedules(QUEUES.sweep)).toMatchObject([{ cron: '*/5 * * * *' }]);
   });
 
@@ -221,6 +227,7 @@ describe('registerHandlers', () => {
       db,
       config,
       log,
+      email: new FakeEmailSender(),
     });
     expect(await worker.getSchedules(QUEUES.cleanup)).toEqual([]);
   });
@@ -228,9 +235,9 @@ describe('registerHandlers', () => {
   it('rejects two entries for one queue, so no queue is worked twice by accident', async () => {
     const { log } = captureLog();
     const entry: HandlerEntry = { queue: QUEUES.cleanup, handle: () => Promise.resolve() };
-    await expect(registerHandlers(worker, [entry, entry], { db, config, log })).rejects.toThrow(
-      /more than one handler.*maintenance\.cleanup/,
-    );
+    await expect(
+      registerHandlers(worker, [entry, entry], { db, config, log, email: new FakeEmailSender() }),
+    ).rejects.toThrow(/more than one handler.*maintenance\.cleanup/);
     expect(await worker.getSchedules(QUEUES.cleanup)).toEqual([]);
   });
 

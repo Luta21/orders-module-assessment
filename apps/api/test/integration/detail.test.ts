@@ -196,7 +196,7 @@ describe('loadOrderDetail', () => {
       status: 'dead',
       attempts: 24,
       toEmail: order.customer_email,
-      lastError: 'SmtpError (421): mailbox busy, try later',
+      lastError: 'SmtpError (421)',
       sentAt: null,
     });
 
@@ -259,14 +259,14 @@ describe('loadOrderDetail', () => {
 
   it.each([
     [
-      'a class, a code and a text',
+      'a class, a code and a text (the text is stored but not shown)',
       { class: 'SmtpError', smtpCode: 550, text: 'no such user' },
-      'SmtpError (550): no such user',
+      'SmtpError (550)',
     ],
     [
-      'a class and a text, no code',
+      'a class and a text, no code (the text is stored but not shown)',
       { class: 'ConnectionError', smtpCode: null, text: 'timed out' },
-      'ConnectionError: timed out',
+      'ConnectionError',
     ],
     [
       'a class and a code, no text',
