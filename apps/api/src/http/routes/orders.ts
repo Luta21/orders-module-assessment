@@ -13,6 +13,7 @@ import type { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import type { Config } from '../../config/index.ts';
 import type { Database } from '../../db/types.ts';
+import { loadOrderDetail } from '../../modules/orders/detail.ts';
 import { listOrders } from '../../modules/orders/list.ts';
 import { createOrder, quoteOrder } from '../../modules/orders/orders.service.ts';
 import { AppError } from '../errors.ts';
@@ -20,6 +21,8 @@ import { AppError } from '../errors.ts';
 export type OrderRoutesDeps = { db: Kysely<Database>; boss: PgBoss; config: Config };
 
 const IdempotencyKey = z.uuid();
+
+const OrderIdParams = z.object({ id: z.uuid() });
 
 // The key is read here, after Fastify has validated the body, so a request that is wrong in both
 // ways reports the body. A key that is absent is its own error; one that is present and not a UUID is
@@ -44,6 +47,19 @@ export function orderRoutes(app: FastifyInstance, deps: OrderRoutesDeps): void {
     '/orders',
     { schema: { querystring: OrderListQuery, response: { 200: OrderListResponse } } },
     async (request) => listOrders(deps.db, request.query),
+  );
+
+  // One order with everything on it. The id is checked as a UUID before it reaches the database, so a
+  // malformed one is a 400 that does not repeat it, never a 500 from a failed cast; an unknown one is
+  // 404.
+  typed.get(
+    '/orders/:id',
+    { schema: { params: OrderIdParams, response: { 200: OrderDetailDto } } },
+    async (request) => {
+      const order = await loadOrderDetail(deps.db, request.params.id);
+      if (!order) throw new AppError('order_not_found');
+      return order;
+    },
   );
 
   // Answers 200 for any valid cart. The email is in the body, never in a URL or a log line.
