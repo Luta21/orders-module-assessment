@@ -10,6 +10,7 @@
     "dev:worker": "node --watch --env-file-if-exists=../../.env src/worker.ts",
     "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "db:seed": "node --env-file-if-exists=../../.env src/scripts/seed.ts",
+    "email:redrive": "node --env-file-if-exists=../../.env src/scripts/redriveEmail.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
