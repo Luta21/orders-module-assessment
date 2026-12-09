@@ -5,6 +5,7 @@ import type { Job, PgBoss, WorkOptions } from 'pg-boss';
 import type { Config } from '../config/index.ts';
 import type { Database } from '../db/types.ts';
 import { deliveryEntry } from '../modules/simulator/delivery.ts';
+import { cleanupEntry } from './handlers/cleanup.ts';
 import { expireEntry } from './handlers/expire.ts';
 import { sweepEntry } from './handlers/sweep.ts';
 
@@ -36,8 +37,13 @@ export type HandlerEntry = {
 
 // The consumers of the worker: each phase appends the entry of its queue (an entry per queue, so no
 // queue is ever worked by a no-op). The webhook delivery of the payment simulator came in P6, the
-// delayed expiry job and the cron sweeper in P7.
-export const HANDLER_ENTRIES: HandlerEntry[] = [deliveryEntry, expireEntry, sweepEntry];
+// delayed expiry job, the cron sweeper and the daily cleanup in P7.
+export const HANDLER_ENTRIES: HandlerEntry[] = [
+  deliveryEntry,
+  expireEntry,
+  sweepEntry,
+  cleanupEntry,
+];
 
 // Starts a worker per entry, and its schedule if it has one. The queues must exist already: they
 // are installed by `db:migrate`, never by a worker. A handler that throws is logged, with the
