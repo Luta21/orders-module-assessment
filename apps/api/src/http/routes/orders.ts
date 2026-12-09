@@ -1,11 +1,19 @@
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
-import { CreateOrderRequest, OrderDetailDto, QuoteRequest, QuoteResponse } from '@orders/shared';
+import {
+  CreateOrderRequest,
+  OrderDetailDto,
+  OrderListQuery,
+  OrderListResponse,
+  QuoteRequest,
+  QuoteResponse,
+} from '@orders/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import type { PgBoss } from 'pg-boss';
 import { z } from 'zod';
 import type { Config } from '../../config/index.ts';
 import type { Database } from '../../db/types.ts';
+import { listOrders } from '../../modules/orders/list.ts';
 import { createOrder, quoteOrder } from '../../modules/orders/orders.service.ts';
 import { AppError } from '../errors.ts';
 
@@ -29,6 +37,14 @@ function idempotencyKeyOf(header: string | string[] | undefined): string {
 
 export function orderRoutes(app: FastifyInstance, deps: OrderRoutesDeps): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
+
+  // The orders list: filters by customer id (never by email), payment status and order status, newest
+  // first, keyset on the order number. Items carry the customer's name and no address.
+  typed.get(
+    '/orders',
+    { schema: { querystring: OrderListQuery, response: { 200: OrderListResponse } } },
+    async (request) => listOrders(deps.db, request.query),
+  );
 
   // Answers 200 for any valid cart. The email is in the body, never in a URL or a log line.
   typed.post(

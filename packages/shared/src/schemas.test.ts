@@ -420,6 +420,52 @@ describe('response DTOs', () => {
     fails(OrderListQuery, { cursor: '-5' });
     fails(OrderListQuery, { paymentStatus: 'nope' });
   });
+
+  // `order_number` is an int4 and the first one issued is 100001, but the bound is the type's, not the
+  // seed's: a cursor past 2147483647 would pass the digits-only check and then fail the database's
+  // integer cast as a 500. Zero is no order number either.
+  it('OrderListQuery bounds the cursor to the order number range, 1 to 2147483647', () => {
+    passes(OrderListQuery, { cursor: '1' });
+    passes(OrderListQuery, { cursor: '2147483647' });
+    passes(OrderListQuery, { cursor: '0000000001' }); // ten digits, the value 1
+    fails(OrderListQuery, { cursor: '0' });
+    fails(OrderListQuery, { cursor: '0000000000' });
+    fails(OrderListQuery, { cursor: '2147483648' });
+    fails(OrderListQuery, { cursor: '9999999999' });
+    fails(OrderListQuery, { cursor: '12345678901' }); // eleven digits
+    fails(OrderListQuery, { cursor: '' });
+    fails(OrderListQuery, { cursor: '1.5' });
+    fails(OrderListQuery, { cursor: ' 7' });
+  });
+
+  it('OrderListQuery never echoes a rejected cursor in its error messages', () => {
+    for (const cursor of ['9999999999', '2147483648', 'zz-probe-zz']) {
+      const result = OrderListQuery.safeParse({ cursor });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).not.toContain(cursor);
+    }
+  });
+
+  it('OrderListQuery keeps the cursor and the filters it was given', () => {
+    expect(
+      OrderListQuery.parse({
+        customerId: 'cus_t1',
+        paymentStatus: 'refund_pending',
+        orderStatus: 'confirmed',
+        cursor: '100005',
+        limit: '3',
+      }),
+    ).toEqual({
+      customerId: 'cus_t1',
+      paymentStatus: 'refund_pending',
+      orderStatus: 'confirmed',
+      cursor: '100005',
+      limit: 3,
+    });
+    fails(OrderListQuery, { unknown: '1' });
+    fails(OrderListQuery, { orderStatus: 'nope' });
+    fails(OrderListQuery, { customerId: '' });
+  });
 });
 
 describe('PaymentWebhookEvent', () => {
