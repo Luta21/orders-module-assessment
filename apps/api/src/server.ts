@@ -95,7 +95,16 @@ installShutdown({
     lifecycle.draining = true;
   },
   close: async () => {
-    await app.close();
+    // `app.close()` closes the idle keep-alive connections once, when it starts. A connection that
+    // is busy then goes idle after its answer and would stay open for Fastify's 72 s keep-alive
+    // timeout, past the grace period, so each one is closed as it goes idle. A lifecycle timer, not
+    // a business mechanism.
+    const sweep = setInterval(() => app.server.closeIdleConnections(), 200);
+    try {
+      await app.close();
+    } finally {
+      clearInterval(sweep);
+    }
     await boss.stop({ graceful: true, timeout: BOSS_STOP_TIMEOUT_MS });
     await db.destroy();
   },
