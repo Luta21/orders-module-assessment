@@ -27,6 +27,7 @@ function makeApp(
     // These tests never reach a route that uses the database or the producer, so neither is built.
     db: undefined as never,
     boss: undefined as never,
+    ports: undefined as never,
     readiness: options.readiness ?? (async () => {}),
     lifecycle: options.lifecycle ?? { draining: false },
     logStream: options.logStream,

@@ -6,6 +6,7 @@ import { buildApp } from './http/app.ts';
 import { bossCheck, composeReadiness, dbCheck, type ReadinessCheck } from './http/readiness.ts';
 import { producerBossOptions } from './jobs/boss.ts';
 import { installShutdown } from './lifecycle.ts';
+import { SimulatedPaymentProvider } from './modules/simulator/provider.ts';
 
 // A database that does not answer must turn readiness into a 503, not hang the probe.
 const READINESS_TIMEOUT_MS = 3000;
@@ -56,7 +57,10 @@ const readiness = withTimeout(
   READINESS_TIMEOUT_MS,
 );
 
-const app = buildApp({ config, db, boss, readiness, lifecycle });
+// The payment port is the simulator: the one provider there is. A real provider replaces it here.
+const ports = { payment: new SimulatedPaymentProvider() };
+
+const app = buildApp({ config, db, boss, ports, readiness, lifecycle });
 
 try {
   await app.listen({ host: '127.0.0.1', port: config.apiPort });

@@ -5,20 +5,24 @@ import type { Kysely } from 'kysely';
 import type { PgBoss } from 'pg-boss';
 import type { Config } from '../config/index.ts';
 import type { Database } from '../db/types.ts';
+import type { PaymentProvider } from '../modules/payments/ports.ts';
 import { AppError, toProblem } from './errors.ts';
 import { loggerOptions } from './logging.ts';
 import { customerRoutes } from './routes/customers.ts';
 import { healthRoutes } from './routes/health.ts';
 import { orderRoutes } from './routes/orders.ts';
+import { paymentRoutes } from './routes/payments.ts';
 import { productRoutes } from './routes/products.ts';
 
-// Grows phase by phase: P5 adds the database and the job producer; later phases add the
-// ports (payment simulator, email sender, refund provider).
+// Grows phase by phase: P5 added the database and the job producer; P6 adds the payment port; later
+// phases add the others (email sender, refund provider).
 export type AppDeps = {
   config: Config;
   db: Kysely<Database>;
   // The started producer: a service enqueues through it inside its own transaction.
   boss: PgBoss;
+  // The outbound ports (design section 5). Services call them outside any transaction.
+  ports: { payment: PaymentProvider };
   readiness: () => Promise<void>;
   lifecycle: { draining: boolean };
   // Test seam: where the logger writes. Defaults to stdout.
@@ -65,6 +69,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       customerRoutes(api, deps);
       productRoutes(api, deps);
       orderRoutes(api, deps);
+      paymentRoutes(api, deps);
     },
     { prefix: '/api' },
   );

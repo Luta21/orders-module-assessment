@@ -7,6 +7,7 @@ import { createDb } from '../../src/db/client.ts';
 import type { Database } from '../../src/db/types.ts';
 import { buildApp } from '../../src/http/app.ts';
 import { loadOrderDetail } from '../../src/modules/orders/detail.ts';
+import { SimulatedPaymentProvider } from '../../src/modules/simulator/provider.ts';
 import { startTestApp, type TestApp } from '../support/app.ts';
 import { clearJobs, closeTestBoss, jobsOf, testBoss } from '../support/boss.ts';
 import { closeTestDb, resetDb, seedDemo } from '../support/db.ts';
@@ -37,6 +38,7 @@ beforeAll(async () => {
     config: testConfig(inject('databaseUrl'), { LOG_LEVEL: 'info' }),
     db: racers,
     boss: await testBoss(),
+    ports: { payment: new SimulatedPaymentProvider() },
     readiness: async () => {},
     lifecycle: { draining: false },
     logStream: { write: (message: string) => void logs.push(message.trimEnd()) },
