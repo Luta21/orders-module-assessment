@@ -24,6 +24,7 @@ import {
   type HandlerEntry,
 } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { spawnProcess, type SpawnedProcess } from '../support/procs.ts';
 
 // The worker skeleton (design sections 10 and 14): the registry hands jobs of a queue to its
@@ -148,7 +149,13 @@ describe('registerHandlers', () => {
         return Promise.resolve();
       },
     };
-    const ctx: HandlerContext = { db, config, log, email: new FakeEmailSender() };
+    const ctx: HandlerContext = {
+      db,
+      config,
+      log,
+      email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
+    };
 
     expect(await registerHandlers(worker, [entry], ctx)).toEqual({ registered: [QUEUES.cleanup] });
 
@@ -176,7 +183,13 @@ describe('registerHandlers', () => {
       work: { pollingIntervalSeconds: 0.5 },
       handle: () => Promise.reject(new Error('boom')),
     };
-    await registerHandlers(worker, [entry], { db, config, log, email: new FakeEmailSender() });
+    await registerHandlers(worker, [entry], {
+      db,
+      config,
+      log,
+      email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
+    });
 
     const id = await send(QUEUES.cleanup, { n: 2 });
     const job = await eventually(async () => {
@@ -203,11 +216,23 @@ describe('registerHandlers', () => {
       schedule: { cron: (c) => c.sweepCron },
     };
 
-    await registerHandlers(worker, [entry], { db, config, log, email: new FakeEmailSender() });
+    await registerHandlers(worker, [entry], {
+      db,
+      config,
+      log,
+      email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
+    });
     expect(await worker.getSchedules(QUEUES.sweep)).toMatchObject([{ cron: '* * * * *' }]);
 
     // A restart, or a second worker: still one schedule.
-    await registerHandlers(worker, [entry], { db, config, log, email: new FakeEmailSender() });
+    await registerHandlers(worker, [entry], {
+      db,
+      config,
+      log,
+      email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
+    });
     expect(await worker.getSchedules(QUEUES.sweep)).toHaveLength(1);
 
     // A changed SWEEP_CRON replaces the stored expression rather than adding a second one.
@@ -217,6 +242,7 @@ describe('registerHandlers', () => {
       config: changed,
       log,
       email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
     });
     expect(await worker.getSchedules(QUEUES.sweep)).toMatchObject([{ cron: '*/5 * * * *' }]);
   });
@@ -228,6 +254,7 @@ describe('registerHandlers', () => {
       config,
       log,
       email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
     });
     expect(await worker.getSchedules(QUEUES.cleanup)).toEqual([]);
   });
@@ -236,7 +263,13 @@ describe('registerHandlers', () => {
     const { log } = captureLog();
     const entry: HandlerEntry = { queue: QUEUES.cleanup, handle: () => Promise.resolve() };
     await expect(
-      registerHandlers(worker, [entry, entry], { db, config, log, email: new FakeEmailSender() }),
+      registerHandlers(worker, [entry, entry], {
+        db,
+        config,
+        log,
+        email: new FakeEmailSender(),
+        refund: new ScriptedRefundProvider(),
+      }),
     ).rejects.toThrow(/more than one handler.*maintenance\.cleanup/);
     expect(await worker.getSchedules(QUEUES.cleanup)).toEqual([]);
   });

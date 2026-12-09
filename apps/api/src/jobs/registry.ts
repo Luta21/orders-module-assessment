@@ -5,6 +5,7 @@ import type { Job, PgBoss, WorkOptions } from 'pg-boss';
 import type { Config } from '../config/index.ts';
 import type { Database } from '../db/types.ts';
 import type { EmailSender } from '../modules/notifications/ports.ts';
+import type { RefundProvider } from '../modules/payments/ports.ts';
 import { deliveryEntry } from '../modules/simulator/delivery.ts';
 import { cleanupEntry } from './handlers/cleanup.ts';
 import { emailEntry } from './handlers/emailConfirmation.ts';
@@ -25,6 +26,8 @@ export type HandlerContext = {
   log: Logger;
   // The port the confirmation email goes out through: SMTP in the worker, a fake in tests.
   email: EmailSender;
+  // The port the refund call goes out through: the simulator in the worker, a scripted one in tests.
+  refund: RefundProvider;
 };
 
 export type HandlerEntry = {
