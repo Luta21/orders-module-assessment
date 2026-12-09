@@ -250,5 +250,5 @@ describe('I29: the delivery of a signed webhook', () => {
 
   // The case that closes I29 end to end, "a retried delivery reaches the real API and the order
   // becomes paid exactly once", needs the webhook route and the payment outcome, which are task
-  // 6.5. It is written there (payment.test.ts), over this same worker and listener setup.
+  // 6.5. It is written there (paymentFlow.test.ts), over this same worker and listener setup.
 });
