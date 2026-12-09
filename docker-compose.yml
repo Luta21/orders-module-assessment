@@ -24,7 +24,12 @@ services:
       retries: 10
 
   mailpit:
-    image: axllent/mailpit
+    # Pinned to the version the tests and the ledger rows MP-1 and MP-2 were run against. Chaos mode
+    # only makes the HTTP API accept triggers (PUT /api/v1/chaos): every trigger is off (probability 0)
+    # until one is set, so a plain `docker compose up` still delivers every email.
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_ENABLE_CHAOS: 'true'
     ports:
       - '127.0.0.1:1025:1025' # SMTP
       - '127.0.0.1:8025:8025' # web UI and HTTP API
