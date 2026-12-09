@@ -2,6 +2,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import type { TestProject } from 'vitest/node';
 import { createDb } from '../../src/db/client.ts';
 import { migrateToLatest } from '../../src/db/migrator.ts';
+import { installTestBoss } from './boss.ts';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -11,9 +12,10 @@ declare module 'vitest' {
 
 // One Postgres 18 for the whole integration run, shared by every test file (design
 // section 13). Set TEST_DATABASE_URL to use an instance that is already running instead.
-// The application migrations are applied once here, so every suite starts on the real schema
-// (the pg-boss schema is installed by its own tests). schema.test.ts migrates a private
-// database of its own and does not rely on this.
+// The application migrations are applied once here, then the pg-boss schema and the queues, in
+// the order `db:migrate` does them, so a suite that boots the API or enqueues a job needs nothing
+// else. The suites that need a database of their own (schema.test.ts, the pg-boss and worker
+// tests) create one and do not rely on this.
 async function migrate(databaseUrl: string): Promise<void> {
   const db = createDb(databaseUrl, { max: 1 });
   try {
@@ -21,6 +23,7 @@ async function migrate(databaseUrl: string): Promise<void> {
   } finally {
     await db.destroy();
   }
+  await installTestBoss(databaseUrl);
 }
 
 export default async function setup(project: TestProject): Promise<(() => Promise<void>) | void> {

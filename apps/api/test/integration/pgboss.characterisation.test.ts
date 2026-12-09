@@ -2,12 +2,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import pg from 'pg';
 import { fromKysely, getConstructionPlans, PgBoss } from 'pg-boss';
 import type { ConstructorOptions, Job, JobWithMetadata } from 'pg-boss';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { closeTestDb, testDb } from '../support/db.ts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDb } from '../../src/db/client.ts';
+import type { Database } from '../../src/db/types.ts';
+import { createPrivateDatabase, type PrivateDatabase } from '../support/privateDb.ts';
 
 // Characterisation of pg-boss 12.41.0 for task 3.1 (ledger rows PB-1 to PB-13 in
 // docs/plans/verified-facts.md). Each test pins what the library was observed to do, so an
@@ -16,9 +18,14 @@ import { closeTestDb, testDb } from '../support/db.ts';
 //
 // The timed probes run side by side (describe.concurrent) to keep the file near 30 seconds; each
 // uses queues of its own. The outage probe (PB-13) runs last and alone.
+//
+// The file runs in a database of its own: it drops and reinstalls the `pgboss` schema and blocks
+// connections to the database during the outage probe, which the other files sharing the test
+// Postgres must not see.
 
-const url = inject('databaseUrl');
-const db = testDb();
+let privateDatabase: PrivateDatabase;
+let url: string;
+let db: Kysely<Database>;
 const API_DIR = path.resolve(import.meta.dirname, '../..');
 
 // The roles of design section 10, as constructor options.
@@ -109,16 +116,17 @@ async function jobById<T = object>(queue: string, id: string): Promise<JobWithMe
 }
 
 beforeAll(async () => {
-  await sql`drop schema if exists pgboss cascade`.execute(db);
+  privateDatabase = await createPrivateDatabase('pgboss');
+  url = privateDatabase.url;
+  db = createDb(url, { max: 5 });
   admin = newBoss(INSTALLER);
   await admin.start();
 }, 120_000);
 
 afterAll(async () => {
   for (const boss of bosses) await boss.stop({ graceful: false, timeout: 1000 }).catch(() => {});
-  await sql`drop schema if exists pgboss cascade`.execute(db);
-  await sql`drop schema if exists pgboss_pb1 cascade`.execute(db);
-  await closeTestDb();
+  await db.destroy();
+  await privateDatabase.drop();
 }, 120_000);
 
 describe('pg-boss 12.41.0 characterisation', () => {

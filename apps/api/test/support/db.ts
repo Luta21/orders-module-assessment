@@ -1,7 +1,11 @@
+import path from 'node:path';
 import { sql, type Kysely } from 'kysely';
 import { inject } from 'vitest';
 import { createDb } from '../../src/db/client.ts';
+import { loadSeedFiles, seedDatabase } from '../../src/db/seed.ts';
 import type { Database } from '../../src/db/types.ts';
+
+const SEED_DIR = path.resolve(import.meta.dirname, '../../seed');
 
 let shared: Kysely<Database> | undefined;
 
@@ -28,4 +32,11 @@ export async function resetDb(db: Kysely<Database>): Promise<void> {
   if (rows.length === 0) return;
   const tables = sql.join(rows.map((row) => sql.table(`public.${row.tablename}`)));
   await sql`truncate table ${tables} restart identity cascade`.execute(db);
+}
+
+// The demo data of `apps/api/seed` through the real loader: 5 customers, 6 coupons, 9 products. For
+// tests of the shop's own data (the catalogue, the quote of a seeded customer); a test that only
+// needs a customer or a product makes one with a factory. Loading twice changes nothing.
+export async function seedDemo(db: Kysely<Database>): Promise<void> {
+  await seedDatabase(db, await loadSeedFiles(SEED_DIR));
 }
