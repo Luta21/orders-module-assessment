@@ -331,6 +331,21 @@ describe('loadOrderDetail', () => {
     expect(late?.paymentStatus).toBe('pending');
   });
 
+  it('reads serverNow when it is asked for, not when the transaction began', async () => {
+    const { order } = await orderWithTwoLines();
+    // `now()` is frozen at the start of a transaction; `clock_timestamp()` is not. The database lets
+    // 100 ms pass inside the transaction, so a loader that used `now()` would report the start.
+    const { startedAt, detail } = await db.transaction().execute(async (trx) => {
+      const { rows } = await sql<{ t: Date }>`select now() as t`.execute(trx);
+      await sql`select pg_sleep(0.1)`.execute(trx);
+      return {
+        startedAt: (rows[0]?.t ?? new Date(Number.NaN)).getTime(),
+        detail: await loadOrderDetail(trx, order.id),
+      };
+    });
+    expect(Date.parse(detail?.serverNow ?? '') - startedAt).toBeGreaterThanOrEqual(100);
+  });
+
   it('gives the same answer inside a transaction as outside it', async () => {
     const { order } = await orderWithTwoLines();
     const outside = await loadOrderDetail(db, order.id);

@@ -4,12 +4,18 @@ import type { LightMyRequestResponse } from 'fastify';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createDb } from '../../src/db/client.ts';
-import { attachOrder, hashRequest } from '../../src/db/idempotency.ts';
+import { attachOrder, claimKey, hashRequest } from '../../src/db/idempotency.ts';
 import type { Database } from '../../src/db/types.ts';
 import { startTestApp, type TestApp } from '../support/app.ts';
 import { clearJobs, closeTestBoss, jobsOf } from '../support/boss.ts';
 import { closeTestDb, resetDb, seedDemo } from '../support/db.ts';
-import { makeAttempt, makeNotification, makeOrder } from '../support/factories.ts';
+import {
+  makeAttempt,
+  makeCustomer,
+  makeNotification,
+  makeOrder,
+  makeProduct,
+} from '../support/factories.ts';
 import { assertInvariants, captureBaseline, type Baseline } from '../support/invariants.ts';
 import { waitForLockWait } from '../support/locks.ts';
 
@@ -555,5 +561,103 @@ describe('two requests with the same key at the same time', () => {
     const after = await footprint();
     expect([after.orders, after.idempotencyKeys, after.jobs]).toEqual([1, 1, 1]);
     expect(await stockOf('prod_notebook')).toBe(98);
+  });
+});
+
+// ---- the helpers, one transaction at a time ------------------------------------------------------
+
+describe('claimKey and attachOrder, directly', () => {
+  const scope = 'order.create:cus_direct';
+
+  async function twoOrders() {
+    const customer = await makeCustomer(ctx.db, { id: 'cus_direct' });
+    const product = await makeProduct(ctx.db);
+    const lines = [{ product, quantity: 1 }];
+    const first = await makeOrder(ctx.db, { customer, lines });
+    const second = await makeOrder(ctx.db, { customer, lines });
+    baseline = await captureBaseline(ctx.db);
+    return { first, second };
+  }
+
+  async function storedOrderId(key: string): Promise<string | null | undefined> {
+    const row = await ctx.db
+      .selectFrom('idempotency_keys')
+      .select('order_id')
+      .where('scope', '=', scope)
+      .where('key', '=', key)
+      .executeTakeFirst();
+    return row?.order_id;
+  }
+
+  it('claims a free key as new, and a key that is held as a replay or a mismatch', async () => {
+    const { first } = await twoOrders();
+    const key = randomUUID();
+    await ctx.db.transaction().execute(async (trx) => {
+      expect(await claimKey(trx, scope, key, 'hash-a')).toEqual({ kind: 'new' });
+      await attachOrder(trx, scope, key, first.id);
+    });
+    await ctx.db.transaction().execute(async (trx) => {
+      expect(await claimKey(trx, scope, key, 'hash-a')).toEqual({
+        kind: 'replay',
+        orderId: first.id,
+      });
+      expect(await claimKey(trx, scope, key, 'hash-b')).toEqual({ kind: 'mismatch' });
+      // The same key in another scope is another key.
+      expect(await claimKey(trx, 'order.create:cus_other', key, 'hash-a')).toEqual({ kind: 'new' });
+      // That last claim is not attached to an order; take it back out.
+      await trx
+        .deleteFrom('idempotency_keys')
+        .where('scope', '=', 'order.create:cus_other')
+        .execute();
+    });
+    expect(await storedOrderId(key)).toBe(first.id);
+  });
+
+  it('attaches an order once and refuses a second, or one for a key nobody claimed', async () => {
+    const { first, second } = await twoOrders();
+    const key = randomUUID();
+    await ctx.db.transaction().execute(async (trx) => {
+      await claimKey(trx, scope, key, 'hash-a');
+      await attachOrder(trx, scope, key, first.id);
+    });
+
+    await expect(
+      ctx.db.transaction().execute((trx) => attachOrder(trx, scope, key, second.id)),
+    ).rejects.toThrow(/attached 0/);
+    expect(await storedOrderId(key), 'the first order is still the one named').toBe(first.id);
+
+    await expect(
+      ctx.db.transaction().execute((trx) => attachOrder(trx, scope, randomUUID(), first.id)),
+    ).rejects.toThrow(/attached 0/);
+  });
+
+  it('refuses a committed key that names no order, however the request is written', async () => {
+    const key = randomUUID();
+    await ctx.db
+      .insertInto('idempotency_keys')
+      .values({ scope, key, request_hash: 'hash-a' })
+      .execute();
+    await expect(
+      ctx.db.transaction().execute((trx) => claimKey(trx, scope, key, 'hash-a')),
+    ).rejects.toThrow(/names no order/);
+    // A different request under that key is still reported as a different request.
+    await ctx.db.transaction().execute(async (trx) => {
+      expect(await claimKey(trx, scope, key, 'hash-b')).toEqual({ kind: 'mismatch' });
+    });
+  });
+
+  it('rolls the claim back with its transaction, so the key is free again', async () => {
+    const key = randomUUID();
+    await expect(
+      ctx.db.transaction().execute(async (trx) => {
+        expect(await claimKey(trx, scope, key, 'hash-a')).toEqual({ kind: 'new' });
+        throw new Error('the order could not be created');
+      }),
+    ).rejects.toThrow('the order could not be created');
+    expect(await storedOrderId(key)).toBeUndefined();
+    await ctx.db.transaction().execute(async (trx) => {
+      expect(await claimKey(trx, scope, key, 'hash-b')).toEqual({ kind: 'new' });
+      await trx.deleteFrom('idempotency_keys').where('key', '=', key).execute();
+    });
   });
 });
