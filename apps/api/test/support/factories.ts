@@ -1,12 +1,29 @@
-import type { Category, Country, Currency, PaymentStatus } from '@orders/shared';
+import type {
+  AttemptStatus,
+  Category,
+  Country,
+  Currency,
+  EventActor,
+  EventType,
+  NotificationStatus,
+  PaymentStatus,
+  RefundKind,
+  RefundStatus,
+} from '@orders/shared';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import type {
   CustomerRow,
   Database,
   DiscountCouponsTable,
+  EmailNotificationsTable,
+  NotificationError,
+  OrderEventsTable,
   OrderRow,
+  PaymentAttemptsTable,
   ProductRow,
+  RefundsTable,
 } from '../../src/db/types.ts';
+import { compareProductIds } from '../../src/modules/catalog/productOrder.ts';
 import { priceCart, unitNetFor, type CartLine } from '../../src/modules/orders/pricing.ts';
 import { ORDER_STATUS_BY_PAYMENT } from '../../src/modules/orders/transitions.ts';
 
@@ -16,8 +33,12 @@ import { ORDER_STATUS_BY_PAYMENT } from '../../src/modules/orders/transitions.ts
 // inserts through the real tables, so a row that breaks a CHECK fails here, loudly.
 
 export type DiscountCouponRow = Selectable<DiscountCouponsTable>;
+export type AttemptRow = Selectable<PaymentAttemptsTable>;
+export type RefundRow = Selectable<RefundsTable>;
+export type NotificationRow = Selectable<EmailNotificationsTable>;
+export type EventRow = Selectable<OrderEventsTable>;
 
-const counters = { customer: 0, product: 0, coupon: 0 };
+const counters = { customer: 0, product: 0, coupon: 0, attempt: 0 };
 
 export async function makeCustomer(
   db: Kysely<Database>,
@@ -198,7 +219,7 @@ export async function makeOrder(
 
     if (o.reserveStock !== false && HOLDS_STOCK.has(paymentStatus)) {
       // In product id order, like the real reservation, so two concurrent factories cannot deadlock.
-      const byProduct = [...cart].sort((a, b) => (a.productId < b.productId ? -1 : 1));
+      const byProduct = [...cart].sort((a, b) => compareProductIds(a.productId, b.productId));
       for (const line of byProduct) {
         await trx
           .updateTable('products')
@@ -209,4 +230,125 @@ export async function makeOrder(
     }
     return order;
   });
+}
+
+// ---- the rows that hang off an order ---------------------------------------------------------------
+//
+// Each inserts one valid row through the real table, with overrides for the field a test cares about.
+// They write only that row: no order status changes, no event, no job. A test that needs a consistent
+// story (a paid order with its attempt and notification) builds each piece, so what it asserts on is
+// visible in the test.
+
+// A payment attempt. Defaults: `initiated`, for the order's total, in the order's currency, from the
+// simulator, with a reference that no other factory attempt shares. Any other status is closed, so
+// `completed_at` is set.
+export async function makeAttempt(
+  db: Kysely<Database>,
+  order: OrderRow,
+  o: Partial<{
+    status: AttemptStatus;
+    amountMinor: number;
+    providerReference: string;
+    failureReason: string | null;
+  }> = {},
+): Promise<AttemptRow> {
+  const n = ++counters.attempt;
+  const status = o.status ?? 'initiated';
+  return db
+    .insertInto('payment_attempts')
+    .values({
+      order_id: order.id,
+      provider: 'simulator',
+      provider_reference: o.providerReference ?? `sim_t${n}`,
+      status,
+      amount_minor: o.amountMinor ?? order.total_minor,
+      currency: order.currency,
+      failure_reason: o.failureReason ?? null,
+      completed_at: status === 'initiated' ? null : sql<string>`now()`,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+// A refund of the attempt, for the order's total. Defaults: kind `order`, status `requested`.
+// `unresolved: true` sets the flag the table allows only on a requested refund (or a failed
+// unapplied-payment refund). A refund that is not `requested` is closed, so `completed_at` is set.
+export async function makeRefund(
+  db: Kysely<Database>,
+  order: OrderRow,
+  attempt: AttemptRow,
+  o: Partial<{
+    kind: RefundKind;
+    status: RefundStatus;
+    amountMinor: number;
+    unresolved: boolean;
+    failureReason: string | null;
+    providerReference: string | null;
+  }> = {},
+): Promise<RefundRow> {
+  const status = o.status ?? 'requested';
+  return db
+    .insertInto('refunds')
+    .values({
+      order_id: order.id,
+      kind: o.kind ?? 'order',
+      attempt_id: attempt.id,
+      amount_minor: o.amountMinor ?? order.total_minor,
+      currency: order.currency,
+      status,
+      provider_reference: o.providerReference ?? null,
+      failure_reason: o.failureReason ?? null,
+      unresolved_at: o.unresolved ? sql<string>`now()` : null,
+      completed_at: status === 'requested' ? null : sql<string>`now()`,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+// The confirmation email row. Defaults: kind `order_confirmation`, `queued`, to the address
+// snapshotted on the order, no failed send yet. A `sent` row gets `sent_at` and a message id.
+export async function makeNotification(
+  db: Kysely<Database>,
+  order: OrderRow,
+  o: Partial<{
+    kind: string;
+    status: NotificationStatus;
+    attempts: number;
+    lastError: NotificationError | null;
+  }> = {},
+): Promise<NotificationRow> {
+  const status = o.status ?? 'queued';
+  return db
+    .insertInto('email_notifications')
+    .values({
+      order_id: order.id,
+      kind: o.kind ?? 'order_confirmation',
+      to_email: order.customer_email,
+      status,
+      attempts: o.attempts ?? 0,
+      last_error: o.lastError ? JSON.stringify(o.lastError) : null,
+      message_id: status === 'sent' ? `<order-confirmation-${order.id}@orders.local>` : null,
+      sent_at: status === 'sent' ? sql<string>`now()` : null,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+// One audit-trail row. Defaults: `order_created` by the `system`, with no data. Events are ordered
+// by their id, which the database assigns in insertion order.
+export async function makeEvent(
+  db: Kysely<Database>,
+  order: OrderRow,
+  o: Partial<{ type: EventType; actor: EventActor; data: Record<string, unknown> }> = {},
+): Promise<EventRow> {
+  return db
+    .insertInto('order_events')
+    .values({
+      order_id: order.id,
+      type: o.type ?? 'order_created',
+      actor: o.actor ?? 'system',
+      data: JSON.stringify(o.data ?? {}),
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
 }
