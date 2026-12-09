@@ -271,7 +271,11 @@ describe('worker process (apps/api/src/worker.ts)', () => {
       SUPERVISE_SECONDS: '1',
     });
     const line = await proc.waitForLog(/worker started/, 15_000);
-    expect(JSON.parse(line)).toMatchObject({ msg: 'worker started', queues: [] });
+    expect(JSON.parse(line)).toMatchObject({
+      msg: 'worker started',
+      // Whatever the shipped registry works: each phase appends its queue to it.
+      queues: HANDLER_ENTRIES.map((entry) => entry.queue),
+    });
 
     const startedAt = Date.now();
     expect(await proc.stop('SIGTERM')).toBe(0);

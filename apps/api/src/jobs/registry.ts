@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely';
 import type { Job, PgBoss, WorkOptions } from 'pg-boss';
 import type { Config } from '../config/index.ts';
 import type { Database } from '../db/types.ts';
+import { deliveryEntry } from '../modules/simulator/delivery.ts';
 
 // The worker's table of consumers (design section 10): one entry per queue, each with the
 // handler that works its jobs and, for a cron queue, the schedule that feeds it. The API never
@@ -31,9 +32,9 @@ export type HandlerEntry = {
   work?: Pick<WorkOptions, 'pollingIntervalSeconds' | 'batchSize' | 'localConcurrency'>;
 };
 
-// The consumers of the worker. Empty in P3: each later phase appends the entry of its queue
-// (an entry per queue, so no queue is ever worked by a no-op).
-export const HANDLER_ENTRIES: HandlerEntry[] = [];
+// The consumers of the worker: each phase appends the entry of its queue (an entry per queue, so no
+// queue is ever worked by a no-op). The webhook delivery of the payment simulator came in P6.
+export const HANDLER_ENTRIES: HandlerEntry[] = [deliveryEntry];
 
 // Starts a worker per entry, and its schedule if it has one. The queues must exist already: they
 // are installed by `db:migrate`, never by a worker. A handler that throws is logged, with the
