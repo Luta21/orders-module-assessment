@@ -38,7 +38,7 @@ export const ORDER_EXPIRY_SECONDS = 45;
 
 /** The seeded customers and the facts the tests rely on (`apps/api/seed/`). */
 export const SEED = {
-  alice: { email: 'alice@example.com', name: 'Alice Morgan', currency: 'GBP' },
+  alice: { id: 'cus_alice', email: 'alice@example.com', name: 'Alice Morgan', currency: 'GBP' },
 } as const;
 
 /**

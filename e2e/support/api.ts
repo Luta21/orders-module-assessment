@@ -64,3 +64,14 @@ export async function startAttempt(orderId: string): Promise<string> {
 export async function decide(providerReference: string, decision: 'approve' | 'decline') {
   await call('POST', `/api/simulator/payments/${providerReference}/decision`, { decision });
 }
+
+/** The most of a product a customer can put in a cart now (`maxQuantity`: the stock, up to 99). */
+export async function productMaxQuantity(customerId: string, productId: string): Promise<number> {
+  const products = await call<Array<{ id: string; maxQuantity: number }>>(
+    'GET',
+    `/api/products?customerId=${customerId}`,
+  );
+  const product = products.find((candidate) => candidate.id === productId);
+  if (!product) throw new Error(`product ${productId} is not in the catalogue`);
+  return product.maxQuantity;
+}
