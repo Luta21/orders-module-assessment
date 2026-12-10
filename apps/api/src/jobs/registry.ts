@@ -12,6 +12,7 @@ import { emailEntry } from './handlers/emailConfirmation.ts';
 import { emailDlqEntry } from './handlers/emailDeadLetter.ts';
 import { expireEntry } from './handlers/expire.ts';
 import { refundEntry } from './handlers/refund.ts';
+import { refundDlqEntry } from './handlers/refundDeadLetter.ts';
 import { sweepEntry } from './handlers/sweep.ts';
 
 // The worker's table of consumers (design section 10): one entry per queue, each with the
@@ -56,6 +57,7 @@ export const HANDLER_ENTRIES: HandlerEntry[] = [
   emailEntry,
   emailDlqEntry,
   refundEntry,
+  refundDlqEntry,
 ];
 
 // Starts a worker per entry, and its schedule if it has one. The queues must exist already: they

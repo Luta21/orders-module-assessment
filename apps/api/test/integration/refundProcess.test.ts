@@ -970,7 +970,16 @@ describe('refundEntry', () => {
   it('is registered once, on the refund queue, after the email entries', () => {
     const entries = HANDLER_ENTRIES.filter((entry) => entry.queue === QUEUES.refund);
     expect(entries).toEqual([refundEntry]);
-    expect(HANDLER_ENTRIES.at(-1)).toBe(refundEntry);
+    // After the email entries; the entry of its dead-letter queue (9.4) comes after this one.
+    const emailEntries = HANDLER_ENTRIES.filter(
+      (entry) => entry.queue === QUEUES.email || entry.queue === QUEUES.emailDlq,
+    );
+    expect(emailEntries).toHaveLength(2);
+    for (const emailEntry of emailEntries) {
+      expect(HANDLER_ENTRIES.indexOf(refundEntry)).toBeGreaterThan(
+        HANDLER_ENTRIES.indexOf(emailEntry),
+      );
+    }
     expect(refundEntry.work).toBeUndefined();
   });
 

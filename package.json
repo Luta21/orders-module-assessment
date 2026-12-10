@@ -16,6 +16,7 @@
     "db:migrate": "npm run db:migrate -w @orders/api",
     "db:seed": "npm run db:seed -w @orders/api",
     "email:redrive": "npm run email:redrive -w @orders/api --",
+    "refund:redrive": "npm run refund:redrive -w @orders/api --",
     "dev:api": "npm run dev:api -w @orders/api",
     "dev:worker": "npm run dev:worker -w @orders/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
