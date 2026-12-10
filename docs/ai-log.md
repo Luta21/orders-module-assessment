@@ -1,6 +1,6 @@
 # How AI was used
 
-This project was built with Claude (Claude Code) from the first requirements read to the last test. This page says how the work was organised, what the author decided and checked, and gives twelve concrete cases, grouped by the five areas the assessment asks about. Most of them are cases where the AI was wrong or incomplete, because those show the verification that kept the author in charge of the result. It is a summary, not a transcript: prompts are described, not pasted whole, and the full per-phase notes are in section 12 of [AGENTS.md](../AGENTS.md), which also has the decision log with who decided what.
+This project was built with Claude (Claude Code) from the first requirements read to the last test. This page says how the work was organised, what the author decided and checked, and gives twelve concrete cases, grouped by the five areas the assessment asks about. Most of them are cases where the AI was wrong or incomplete, because those show the verification that kept the author in charge of the result. It is a summary, not a transcript. The author's own prompts at the points where they decided something are quoted exactly as typed in the section [The author's prompts, verbatim](#the-authors-prompts-verbatim); everything else is described. The full per-phase notes are in section 12 of [AGENTS.md](../AGENTS.md), which also has the decision log with who decided what.
 
 ## How the work was organised
 
@@ -12,7 +12,112 @@ This project was built with Claude (Claude Code) from the first requirements rea
 
 **What the author decided, not the AI** (all in the decision log): the quality bar (depth in the core, not breadth); pg-boss and native Node type stripping; Docker as a prerequisite; keeping the signed-webhook payment simulation after it was flagged as the likeliest gold-plating; refunding a late payment automatically instead of only flagging it; which documents ship; the seed data being our own; a commit after every task; and running the refund and read-API phases in parallel in separate worktrees.
 
-An example of direction, described rather than pasted: the author asked for those two phases to run in parallel, with the read-API phase started first so that their first tasks do not overlap, one worktree per phase, and a merge at the end only after both were finished. The orchestrating agent then wrote the rules that made that safe (one suite run at a time through a lock, one owner for the shared files).
+An example of direction (the prompt itself is quoted below, number 11): the author asked for those two phases to run in parallel, with the read-API phase started first so that their first tasks do not overlap, one worktree per phase, and a merge at the end only after both were finished. The orchestrating agent then wrote the rules that made that safe (one suite run at a time through a lock, one owner for the shared files).
+
+## The author's prompts, verbatim
+
+These are the author's own messages, copied from the session transcript exactly as typed, typos included, with a screenshot shown as `[image]`. They are the messages in which the author set a direction, asked a question that changed the work, or made a decision; the many short replies (a "yes", a "keep going") and the messages that only relayed what a teammate agent had reported are left out. Each is followed by what it led to. The messages are in English; the dates are from the transcript.
+
+1. **8 Dec, choosing the stack.**
+
+   > lets use tinyfish, ruflo skills, /context-7 and web fetch to get the stack confirmed. undo the inits you did now and let's research for all the choices we have. we are fixing only these [image]. we are going to follow the rules of the guidelines mentioned here [image]
+
+   Led to: the parallel research agents and the hand re-checks of Case 3. The brief fixes only Node.js with TypeScript and React; everything else was open and had to be argued with sources. The initialisers that had been run in the repository were undone, and `AGENTS.md` now forbids running them there.
+
+2. **8 Dec, the control documents.**
+
+   > write the docs/design.md, a agents.md file for tracking the progress along sessions and avoiding scope drifting
+
+   Led to: `docs/design.md` and `AGENTS.md`, the scope-drift rules, the phase gates and the decision log that the rest of this page refers to.
+
+3. **8 Dec, the non-negotiables.**
+
+   > we also need to create a spec.md for all the non negotiables that will be made from the original task file [image] in downloads
+
+   Led to: the numbered requirements list of Case 1, which is kept out of the repository because it quotes the brief.
+
+4. **8 Dec, the interview.**
+
+   > interview me about all of them
+
+   Led to: the questions on quality bar, the payment simulator, what ships and whether the brief's text is published, and the decisions recorded as D-012 to D-016.
+
+5. **8 Dec, the Saga pattern.**
+
+   > also research for implementation The Saga pattern breaks a multi-step payment or checkout workflow into smaller, independent local transactions across services, using compensating actions to undo earlier steps if something fails.
+   >
+   > see if this would help us create a better solution
+
+   Led to: Case 4 (rejected as a framework, and a real gap found in the refund worker) and decision D-017.
+
+6. **8 Dec, a challenge to a choice.**
+
+   > why dont we use any of Redis, RabbitMQ, or Kafka and we chose pg-boss?
+
+   Led to: an answer from the AI that the deciding reason is atomicity (the job exists if and only if the transaction that wrote the payment commits, which a separate broker cannot give without an outbox table and a relay on top), and the choice of pg-boss stood.
+
+7. **8 Dec, a second look at the brief.**
+
+   > now i want you to re-check the task file from fena and look for other not covered requests, check that the current stack and plan covers everything and it's ready for implementation. use /model opus 5.5 and /effort max
+
+   Led to: the two independent audits of Case 8 and decision D-018.
+
+8. **8 Dec, edge cases before any code.**
+
+   > use ruflo architect and ddd + coder to cover all the use and edge cases against the requirements and fullfill the design document before we start implementing
+
+   Led to: the three independent passes of Case 2 (145 cases catalogued) and decisions D-024 and D-025.
+
+9. **8 Dec, approving the design.**
+
+   > approve the design and start the plan with /ultraplan
+
+   Led to: decision D-026 (the design approved, which is the gate before any code) and the written plans in `docs/plans/`.
+
+10. **8 Dec, how to execute.**
+
+    > commits per task
+    > keep it gitignored for now
+    > we are going to implement using /ruflo-teams teams of agents
+
+    Led to: decision D-028 (a commit after every task with its evidence, the plans kept out of the repository, and one implementing agent per task under an orchestrating agent).
+
+11. **9 Dec, parallel phases.**
+
+    > yes, i want to run them in parralel, first start with 10 so they don t overlap. create one worktree per phase and merge them at the end after each of them was finished
+
+    Led to: decision D-036 and the rules the orchestrating agent wrote for it (see the example above).
+
+12. **9 Dec, a constraint on the tools.**
+
+    > dont use superpowers skills
+
+    Led to: a standing rule, saved in the AI's persistent memory for the project and followed from then on.
+
+13. **9 Dec, asking what the AI meant.**
+
+    > what are these mutetions that you are talking about?
+
+    Led to: an explanation of mutation checking (break the code on purpose and see whether a test fails, as in Case 9), and the practice continued unchanged; the README's Tests section describes it.
+
+14. **10 Dec, a deadline.**
+
+    > can we start p11 and p12 to finish this whole task? i need to send the link by 00
+
+    Led to: decision D-039, "deadline mode": the frontend, the documentation and the security review ran in parallel on separate file zones, and the scripted mutation passes of the backend phases were replaced for the web tests by a smaller check (each test file shown to fail against a few deliberate breaks), which D-039 states as a departure.
+
+15. **10 Dec, publishing.** Typed as the answer to a question the AI asked about the repository.
+
+    > new public with me as the author, all commits, no co-authored by claude
+
+    Led to: decision D-041. The history was rewritten once before the first push so that every commit carries the author's GitHub noreply address and no co-author line, with a backup branch kept locally. That is why the commits carry no `Co-Authored-By` line while the use of AI is stated on this page, in the README and in `AGENTS.md`.
+
+16. **10 Dec, test data.**
+
+    > so what is left to do
+    > i also want a full data seed for them to test on covering all the cases
+
+    Led to: decision D-042, a second seed layer with the edge cases and the command `npm run demo:orders`, which creates ten orders in the states worth looking at through the public API.
 
 ## 1. Analyse requirements and plan
 
