@@ -1,0 +1,187 @@
+/* The Order screen (design section 11). Mobile first: one column, panels stacked; two columns from
+   56rem. Uses the custom properties of base.css only; every size reflows at 320 px (no fixed
+   widths), every button is at least 40 px tall (base.css), and the focus ring comes from base.css. */
+
+.order-page {
+  display: block;
+}
+
+.order-header {
+  margin-bottom: var(--space-4);
+}
+
+.order-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+}
+
+.order-statuses p {
+  margin: 0;
+}
+
+.order-label {
+  color: var(--color-muted);
+  margin-right: var(--space-1);
+}
+
+.order-meta {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}
+
+.order-hint {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  margin-bottom: 0;
+}
+
+/* ---- notices and the stopped-polling bar ---- */
+
+.order-page .banner {
+  display: block;
+}
+
+.order-stopped .button {
+  margin-left: var(--space-2);
+}
+
+/* ---- layout ---- */
+
+.order-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-5);
+}
+
+@media (min-width: 56rem) {
+  .order-columns {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+/* ---- items and totals ---- */
+
+.order-lines .money {
+  white-space: nowrap;
+}
+
+.order-line-discount {
+  display: block;
+  color: var(--color-muted);
+}
+
+.order-totals {
+  margin: 0;
+}
+
+.order-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-neutral-bg);
+}
+
+.order-totals dt {
+  font-weight: 400;
+}
+
+.order-totals dd {
+  margin: 0;
+  text-align: right;
+}
+
+.order-totals .order-total {
+  border-bottom: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.order-totals .order-total dt {
+  font-weight: 700;
+}
+
+/* ---- payment ---- */
+
+.order-countdown {
+  font-size: 1.1rem;
+}
+
+.order-countdown-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.order-bank {
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+}
+
+.order-bank-off {
+  font-weight: 600;
+}
+
+.order-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+/* ---- lists ---- */
+
+.order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.order-list > li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-neutral-bg);
+}
+
+.order-list > li:last-child {
+  border-bottom: 0;
+}
+
+.order-list p {
+  margin-bottom: var(--space-1);
+}
+
+.order-timeline {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.order-timeline > li {
+  padding: var(--space-1) 0;
+}
+
+.order-timeline-label {
+  font-weight: 600;
+}
+
+.order-timeline-meta {
+  color: var(--color-muted);
+}
+
+/* ---- the refund dialog ---- */
+
+.order-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: var(--space-4);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.order-dialog::backdrop {
+  background: rgb(26 29 35 / 0.55);
+}
