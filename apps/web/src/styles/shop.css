@@ -1,0 +1,183 @@
+/* The Shop screen (design section 11). Mobile-first: one column at 320 px, catalogue and cart side
+   by side from 900 px. Built on the custom properties and parts of base.css (buttons, fields, cards,
+   badges, banners); nothing here has a fixed width, so the page reflows with no horizontal scroll. */
+
+.shop-layout {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 900px) {
+  .shop-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.shop-note {
+  color: var(--color-muted);
+}
+
+.identify {
+  max-width: 32rem;
+}
+
+/* ---- catalogue ---- */
+
+.product-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.product-name {
+  margin: 0;
+}
+
+.product-description {
+  flex: 1;
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.product-price {
+  margin: 0;
+  font-weight: 600;
+}
+
+.product-price-note {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.product-availability {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.product-low {
+  color: var(--color-warning-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.stepper-button {
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.stepper-count {
+  min-width: 2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ---- cart ---- */
+
+.cart {
+  margin-bottom: 0;
+}
+
+.cart-lines {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+
+.cart-line {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-neutral-bg);
+}
+
+.cart-line-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.cart-line-name {
+  flex: 1 1 8rem;
+  font-weight: 600;
+}
+
+.cart-line-shortage {
+  margin: var(--space-1) 0 0;
+}
+
+.coupon input {
+  width: 100%;
+  text-transform: uppercase;
+}
+
+.cart-summary {
+  margin-bottom: var(--space-3);
+}
+
+.totals {
+  margin: 0 0 var(--space-3);
+}
+
+.totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.totals dt {
+  color: var(--color-muted);
+}
+
+.totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals-total {
+  border-top: 2px solid var(--color-text);
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.totals-total dt {
+  color: var(--color-text);
+}
+
+.cart-warnings {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  color: var(--color-warning-text);
+}
+
+.cart-actions .place-order {
+  width: 100%;
+}
