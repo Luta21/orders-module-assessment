@@ -155,7 +155,7 @@ Stop with Ctrl+C. To start again from nothing, run `docker compose down -v` and 
 
 ### Seed data
 
-The seed data is ours (only the data structures were specified). It is built so that every rule has a case. Log in on the shop screen by typing a customer's email address; there is no password (authentication is out of scope).
+The seed data is ours (only the data structures were specified). It is built so that every rule has a case. On the shop screen you identify yourself by typing a customer's email address and choosing **Continue**; there is no password (authentication is out of scope), and **Switch customer** lets you try the next one.
 
 | Customer | Email             | Country, currency | Coupons                                                                  |
 | -------- | ----------------- | ----------------- | ------------------------------------------------------------------------ |
@@ -169,11 +169,12 @@ Products worth trying: Armchair (stock 1, the last-unit race), Cable (stock 0 bu
 
 ### Try the whole flow
 
-1. Open the web app, type `alice@example.com`, add a Sofa and a Cable, enter the coupon `SAVE10`, and place the order. The totals come from the server (discount first, then VAT at the delivery country's rate).
+1. Open the web app, type `alice@example.com` and choose **Continue**. Add a Sofa and a Cable with the quantity steppers, type `SAVE10` in **Coupon code**, and choose **Place order** once the cart shows its total. The totals come from the server (discount first, then VAT at the delivery country's rate).
 2. On the order page choose **Pay now**. A clearly labelled **Simulated bank** panel appears with **Approve payment** and **Decline payment**. Declining leaves the order payable; approving sends a signed webhook through the worker.
 3. The order becomes `paid` and confirmed within a couple of seconds. The confirmation email is in Mailpit.
 4. Choose **Request refund** on the order page (a confirmation dialog comes first). The worker refunds it, restocks the lines and the order becomes `refunded`.
-5. To watch expiry, put `ORDER_EXPIRY_SECONDS=30` in `.env` before `npm run dev`, create an order, and leave it unpaid. Close the browser if you like: the worker expires it, the stock goes back, and the order page then offers no pay action.
+5. The **Orders** page lists orders with payment and order status filters, a **Show only my orders** toggle and **Load more** paging.
+6. To watch expiry, put `ORDER_EXPIRY_SECONDS=30` in `.env` before `npm run dev`, create an order, and leave it unpaid. Close the browser if you like: the worker expires it, the stock goes back, and the order page then offers no pay action.
 
 ### Operating the simulated parts
 
@@ -244,11 +245,11 @@ The complete list, with reasons, is section 20 of [docs/design.md](docs/design.m
 
 ## Tests
 
-One command runs everything, and it needs Docker running (the integration tests start their own PostgreSQL 18 and Mailpit containers with Testcontainers, so the Compose services do not have to be up):
+One command runs the unit, integration and component tests, and it needs Docker running (the integration tests start their own PostgreSQL 18 and Mailpit containers with Testcontainers, so the Compose services do not have to be up). The browser tests are a separate command, described below.
 
 ```bash
 npm test                 # about four minutes on the author's laptop
-npm run typecheck        # tsc --noEmit in every workspace
+npm run typecheck        # tsc --noEmit in every workspace and in the e2e project
 npm run lint             # ESLint with type-aware rules, then Prettier
 ```
 
@@ -265,6 +266,22 @@ Run one project or one file:
 npx vitest run --project api-unit
 npx vitest run --project api-integration apps/api/test/integration/payExpireRace.test.ts
 ```
+
+**End-to-end tests** drive a real browser with Playwright. They are not part of `npm test`, because they start containers and three processes:
+
+```bash
+npm run test:e2e         # about 80 seconds
+```
+
+- The run builds its own stack: a Compose project named `orders-e2e` (PostgreSQL and Mailpit), then migrate and seed, the API, the worker and the web app as host processes, and it stops and removes all of it afterwards. It never touches the `orders` project of the development setup.
+- It needs ports 5433, 1025, 8025, 3000 and 5173 free, so stop the development stack first (`docker compose down` and the `npm run dev` processes). If a port is taken the run says which one and stops; it kills nothing it did not start.
+- The browser is the installed Google Chrome. Without it, run `npx playwright install chromium` and remove the `channel: 'chrome'` line from `e2e/playwright.config.ts`.
+- Orders live for 45 seconds in this stack (`ORDER_EXPIRY_SECONDS`), so the expiry test can wait it out. Everything else runs with the values of `.env.example`. The HTML report and the process logs are written under `e2e/.artifacts/`.
+- **E1:** identify as a seeded customer, build a two-line cart with a coupon (the expected total is worked out by hand in the test), place the order, approve the payment in the simulated bank, see `Paid`, find exactly one confirmation email in Mailpit that names the order and carries the total, then refund through the confirmation dialog and see `Refunded` with no second email.
+- **E2:** place an order, close the page, wait until the server has expired the order by itself, then open it again: expired and cancelled, nothing to pay or refund, and the reserved unit is back in stock. Expiry never depended on the browser being open.
+- **E3:** decline a payment, see the order still payable, pay it on a second attempt, and see both attempts in the history and one confirmation email.
+- `npm run e2e:stack` starts the same stack and keeps it running for work by hand (a Lighthouse run, a check at 320 px), with no `.env` needed: it prints the web, API and Mailpit addresses and the seeded customers, orders expire after 45 seconds, and Ctrl-C stops everything and removes the `orders-e2e` containers and volume. It uses the same five ports, so do not run it beside `npm run test:e2e` or the development stack.
+- A smoke test first proves the harness itself: the web app and the API behind its proxy answer, and an order can be created, paid through the signed webhook and confirmed by email.
 
 **Why these scenarios.** The grading question for an orders module is not "does the happy path work" but "what happens when two things happen at once, or a process dies half way". So the effort went to the guarantees that mocks cannot show, and every one runs against a real database:
 
