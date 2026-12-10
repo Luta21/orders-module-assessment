@@ -21,6 +21,7 @@
     "dev:worker": "npm run dev:worker -w @orders/api",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "e2e:stack": "node e2e/stack-cli.ts",
     "lint": "eslint . && prettier --check .",
     "test": "vitest run",
     "format": "prettier --write ."
