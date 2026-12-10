@@ -63,4 +63,4 @@ The orchestrating agent made mistakes of its own, and they were caught the same 
 
 ## Where to look for evidence
 
-The commit message of each task states what was run and what the result was, including how many deliberate breaks of the code were killed by a test and which survivors were judged harmless and why. Commits that carry AI-written code say so in a `Co-Authored-By` line. The gate evidence for each phase, and the AI-usage notes written at the time, are in sections 7 and 12 of [AGENTS.md](../AGENTS.md).
+The commit message of each task states what was run and what the result was, including how many deliberate breaks of the code were killed by a test and which survivors were judged harmless and why. The commits carry no co-author trailer: the author chose to publish them under their own name, so the use of AI is stated here, in the README and in [AGENTS.md](../AGENTS.md) instead of in each commit. The gate evidence for each phase, and the AI-usage notes written at the time, are in sections 7 and 12 of [AGENTS.md](../AGENTS.md).
