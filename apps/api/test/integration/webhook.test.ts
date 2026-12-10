@@ -249,6 +249,100 @@ describe('I11: a request that is not signed, or not signed fresh', () => {
     expect(problemOf(response, 401).code).toBe('invalid_signature');
   });
 
+  // Security review, findings 4 and 5: the signature is judged before the body is read. A body that
+  // does not parse used to be refused by the parser with a 400 before the handler could look at the
+  // signature, which told an unsigned caller something about its body.
+  const UNPARSEABLE: Array<[string, string, string]> = [
+    ['invalid JSON', 'application/json', '{"id": '],
+    ['an empty JSON body', 'application/json', ''],
+    ['a prototype-poisoning key', 'application/json', '{"a":"x","__proto__":{"admin":true}}'],
+    ['a content type nobody parses', 'application/xml', '<event>x</event>'],
+  ];
+
+  it.each(UNPARSEABLE)(
+    'answers 401, and nothing else, to an unsigned request with %s',
+    async (_name, type, payload) => {
+      await payableOrder();
+      const before = await footprint();
+      const response = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/webhooks/payments',
+        headers: { 'content-type': type },
+        payload,
+      });
+      const problem = problemOf(response, 401);
+      expect(problem.code).toBe('invalid_signature');
+      expect(Object.keys(response.json<object>()).sort()).toEqual([
+        'code',
+        'requestId',
+        'status',
+        'title',
+        'type',
+      ]);
+      expect(await footprint()).toEqual(before);
+    },
+  );
+
+  it.each(UNPARSEABLE)(
+    'answers 401 to a wrongly signed request with %s',
+    async (_name, type, payload) => {
+      const { attempt } = await payableOrder();
+      const event = eventFor(attempt, {
+        rawBody: payload,
+        secret: 'not-the-secret-0000000000000000000000',
+      });
+      const response = await postWebhook(ctx.app, event, {
+        headers: { ...event.headers, 'content-type': type },
+      });
+      expect(problemOf(response, 401).code).toBe('invalid_signature');
+    },
+  );
+
+  it.each(UNPARSEABLE)(
+    'answers 400 validation_error, and changes nothing, to a signed request with %s',
+    async (_name, type, payload) => {
+      const { attempt } = await payableOrder();
+      const before = await footprint();
+      const event = eventFor(attempt, { rawBody: payload });
+      const response = await postWebhook(ctx.app, event, {
+        headers: { ...event.headers, 'content-type': type },
+      });
+      const problem = problemOf(response, 400);
+      expect(problem.code).toBe('validation_error');
+      expect(response.body).not.toContain('event');
+      expect(response.body).not.toContain('admin');
+      expect(await footprint()).toEqual(before);
+    },
+  );
+
+  it('answers a signed event with a member nobody defined with the fixed message, never the key', async () => {
+    const { attempt } = await payableOrder();
+    const before = await footprint();
+    const body = {
+      id: `evt_${randomUUID()}`,
+      type: 'payment.succeeded',
+      createdAt: new Date().toISOString(),
+      data: {
+        providerReference: attempt.providerReference,
+        amountMinor: attempt.amountMinor,
+        currency: attempt.currency,
+      },
+      'zz<b>top-secret-key': 1,
+    };
+    const response = await postWebhook(
+      ctx.app,
+      eventFor(attempt, { rawBody: JSON.stringify(body) }),
+    );
+    const problem = problemOf(response, 400);
+    expect(problem.code).toBe('validation_error');
+    expect(response.json<{ errors: unknown[] }>().errors).toEqual([
+      { path: '', message: 'Unrecognized member' },
+    ]);
+    expect(response.body).not.toContain('top-secret-key');
+    expect(ctx.logs.join('\n')).not.toContain('top-secret-key');
+    expect(await footprint()).toEqual(before);
+  });
+
   it('accepts the bytes that were signed whatever their layout, because the signature is over the bytes', async () => {
     const { order, attempt } = await payableOrder();
     const event = eventFor(attempt);

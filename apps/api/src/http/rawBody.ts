@@ -11,8 +11,14 @@ declare module 'fastify' {
 // A signature is computed over the exact bytes the sender signed, so the webhook route
 // needs them as well as the parsed body. This replaces the JSON parser of the scope it is
 // registered in with one that keeps the buffer, then parses it with Fastify's own default
-// parser (same prototype-poisoning protection and the same fixed 400 errors, which never
-// quote the body). Zod still validates the parsed body.
+// parser (same prototype-poisoning protection, and its errors never quote the body). Zod still
+// validates the parsed body.
+//
+// A body that does not parse is not rejected here: the bytes are kept and the body is `undefined`,
+// so the handler can verify the signature first and answer 400 only to a caller that signed (an
+// `undefined` body fails the event schema like any other body that is not an event). Any other
+// content type goes the same way (design section 8: the signature is judged before the body is
+// read).
 //
 // It does not use fastify-plugin; it opts out of encapsulation the same way, so it applies to
 // the scope that registers it and to nothing outside:
@@ -27,7 +33,15 @@ export async function rawBodyPlugin(app: FastifyInstance): Promise<void> {
     request.rawBody = bytes;
     // Fastify types the default parser as a callback or promise form; the callback form
     // used here never returns a promise, so `void` records that the result is not awaited.
-    void parseJson(request, bytes.toString('utf8'), done);
+    void parseJson(request, bytes.toString('utf8'), (err, parsed) => {
+      if (err) done(null, undefined);
+      else done(null, parsed);
+    });
+  });
+  // The catch-all for every other content type (XML, form data): the same bytes kept, no body.
+  app.addContentTypeParser('*', { parseAs: 'buffer' }, (request, body, done) => {
+    request.rawBody = Buffer.isBuffer(body) ? body : Buffer.from(body);
+    done(null, undefined);
   });
 }
 

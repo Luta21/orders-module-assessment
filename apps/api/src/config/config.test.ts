@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, loadConfigOrExit } from './index.ts';
@@ -244,6 +245,61 @@ describe('loadConfig rejections (U10)', () => {
     expect(error.issues).toHaveLength(1);
     expect(error.issues[0]?.variable).toBe('PAYMENT_WEBHOOK_SECRET');
     expect(error.issues[0]?.reason).toMatch(/32/);
+  });
+});
+
+describe('the published example webhook secret (security review, finding 3b)', () => {
+  // `.env.example` is public, so its secret is known to anyone who has read the repository. A
+  // production process refuses it: with it, anyone could sign a "payment succeeded" event.
+  const example = readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8')
+    .split('\n')
+    .find((line) => line.startsWith('PAYMENT_WEBHOOK_SECRET='))
+    ?.slice('PAYMENT_WEBHOOK_SECRET='.length)
+    .trim();
+
+  it('reads a secret from .env.example, so the test cannot pass on an empty string', () => {
+    expect(example?.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it('is rejected when NODE_ENV is production, naming the variable and never printing the value', () => {
+    const error = failure({
+      DATABASE_URL,
+      PAYMENT_WEBHOOK_SECRET: example,
+      NODE_ENV: 'production',
+    });
+    expect(error.variables).toEqual(['PAYMENT_WEBHOOK_SECRET']);
+    expect(error.issues[0]?.reason).toMatch(/example/i);
+    const everything = [error.message, JSON.stringify(error.issues), String(error.stack)].join(
+      '\n',
+    );
+    expect(everything).not.toContain(example);
+  });
+
+  it('is accepted in development and test, where it is meant to be used', () => {
+    expect(() =>
+      loadConfig({ DATABASE_URL, PAYMENT_WEBHOOK_SECRET: example, NODE_ENV: 'development' }),
+    ).not.toThrow();
+    expect(() =>
+      loadConfig({ DATABASE_URL, PAYMENT_WEBHOOK_SECRET: example, NODE_ENV: 'test' }),
+    ).not.toThrow();
+    expect(() => loadConfig({ DATABASE_URL, PAYMENT_WEBHOOK_SECRET: example })).not.toThrow();
+  });
+
+  it('accepts another secret in production', () => {
+    expect(() =>
+      loadConfig({ DATABASE_URL, PAYMENT_WEBHOOK_SECRET: SECRET_32, NODE_ENV: 'production' }),
+    ).not.toThrow();
+  });
+
+  it('exits 1 as a process, naming the variable and not printing the secret', () => {
+    const result = runInChild({
+      DATABASE_URL,
+      PAYMENT_WEBHOOK_SECRET: example,
+      NODE_ENV: 'production',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('PAYMENT_WEBHOOK_SECRET');
+    expect(result.stderr).not.toContain(example);
   });
 });
 

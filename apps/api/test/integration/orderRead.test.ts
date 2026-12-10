@@ -8,34 +8,43 @@ import {
 } from '@orders/shared';
 import type { LightMyRequestResponse } from 'fastify';
 import { sql } from 'kysely';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import pino from 'pino';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+  it,
+  vi,
+} from 'vitest';
 import type { CustomerRow, OrderRow, ProductRow } from '../../src/db/types.ts';
+import type { HandlerContext } from '../../src/jobs/registry.ts';
+import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
 import { expireOrder } from '../../src/modules/orders/expire.ts';
+import { processRefund } from '../../src/modules/refunds/process.ts';
 import { startTestApp, type TestApp } from '../support/app.ts';
 import { clearJobs, closeTestBoss } from '../support/boss.ts';
 import { closeTestDb, resetDb } from '../support/db.ts';
-import {
-  makeAttempt,
-  makeCoupon,
-  makeCustomer,
-  makeEvent,
-  makeNotification,
-  makeOrder,
-  makeProduct,
-  makeRefund,
-} from '../support/factories.ts';
+import { testConfig } from '../support/env.ts';
+import { makeCoupon, makeCustomer, makeOrder, makeProduct } from '../support/factories.ts';
 import { assertInvariants, captureBaseline, type Baseline } from '../support/invariants.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { postWebhook, signedEvent } from '../support/webhook.ts';
 
 // I17, the detail cases (design section 9, `GET /orders/:id`): the whole order in one read, over the
 // real application and a real Postgres. The states an order goes through are reached the way a client
 // reaches them, through the routes: an order is created, an attempt is started, a signed payment event
-// is posted, an expiry is run. Only the states whose routes belong to a later phase (a refund) are
-// built with the factories. The invariant checker runs after every test; its baseline is taken once
-// the factory orders of the test exist, before anything is done to them through the API.
+// is posted, a refund is requested, and the work the worker does is run: an expiry, a refund. The
+// factories only make the shop (a customer, a product, a coupon) and the orders whose state no route
+// reaches (one that is overdue and not yet expired). The invariant checker runs after every test; its
+// baseline is taken once the factory rows of the test exist, before anything is done through the API.
 
 let ctx: TestApp;
 let baseline: Baseline | undefined;
+const refundProvider = new ScriptedRefundProvider();
 
 beforeAll(async () => {
   ctx = await startTestApp();
@@ -52,6 +61,7 @@ beforeEach(async () => {
   await clearJobs(ctx.db);
   baseline = undefined;
   ctx.logs.length = 0;
+  refundProvider.reset();
 });
 
 afterEach(async () => {
@@ -145,6 +155,45 @@ async function succeed(attempt: AttemptDto): Promise<string> {
   );
   expect(response.statusCode, response.body).toBe(200);
   return response.json<{ result: string }>().result;
+}
+
+// The simulated bank's decline of an attempt, signed and posted the same way. Answers the `result`.
+async function decline(attempt: AttemptDto): Promise<string> {
+  const response = await postWebhook(
+    ctx.app,
+    signedEvent({
+      type: 'payment.failed',
+      providerReference: attempt.providerReference,
+      amountMinor: attempt.amountMinor,
+      currency: attempt.currency,
+    }),
+  );
+  expect(response.statusCode, response.body).toBe(200);
+  return response.json<{ result: string }>().result;
+}
+
+// `POST /api/orders/:id/refund` with a fresh key: the order goes to `refund_pending` and a
+// `refund.process` job is queued. Nothing else happens until a worker step is run.
+async function requestRefund(orderId: string): Promise<OrderDetailDto> {
+  const response = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/orders/${orderId}/refund`,
+    headers: { 'idempotency-key': randomUUID() },
+  });
+  expect(response.statusCode, response.body).toBe(202);
+  return OrderDetailDto.parse(response.json());
+}
+
+// One delivery of a `refund.process` job, run the way the worker runs it, with the scripted provider
+// answering in place of the simulated one.
+function workerContext(): HandlerContext {
+  return {
+    db: ctx.db,
+    config: testConfig(inject('databaseUrl'), {}),
+    log: pino({ level: 'silent' }),
+    email: new FakeEmailSender(),
+    refund: refundProvider,
+  };
 }
 
 // Moves the deadline `seconds` into the past. The expiry job has not run: this is the window between
@@ -374,27 +423,30 @@ describe('an order in every state', () => {
     await expectListAgrees(detail);
   });
 
-  // The refund route belongs to a later phase, so these two states are built with the factories: each
-  // row is the one the later phase will write.
+  // The two refund states are reached through the refund route and the refund worker's step, the way
+  // a customer and the worker reach them. The step is run here by calling `processRefund` with a
+  // scripted provider: no worker process is started, so the `refund.process` jobs stay queued.
   it('refund_pending: a requested refund and a failed refund of an unapplied payment beside it', async () => {
     const s = await shop();
-    const order = await makeOrder(ctx.db, {
-      customer: s.customer,
-      lines: [{ product: s.product, quantity: 2 }],
-      paymentStatus: 'refund_pending',
-    });
-    const paidAttempt = await makeAttempt(ctx.db, order, { status: 'succeeded' });
-    await makeNotification(ctx.db, order, { status: 'sent' });
-    const stray = await makeAttempt(ctx.db, order, { status: 'succeeded_unapplied' });
-    const orderRefund = await makeRefund(ctx.db, order, paidAttempt);
-    const strayRefund = await makeRefund(ctx.db, order, stray, {
-      kind: 'unapplied_payment',
-      status: 'failed',
-      unresolved: true,
-      failureReason: 'declined_by_simulated_bank',
-    });
-    await makeEvent(ctx.db, order, { type: 'refund_requested', actor: 'customer', data: {} });
     await checked();
+    const { order } = await createViaApi(s);
+    // The first attempt is declined; the second is approved and pays the order.
+    const declined = await startPayment(order.id);
+    expect(await decline(declined)).toBe('failed_attempt');
+    const attempt = await startPayment(order.id);
+    expect(await succeed(attempt)).toBe('applied');
+    const requested = await requestRefund(order.id);
+    expect(requested.refunds).toHaveLength(1);
+    const orderRefund = requested.refunds[0];
+    // A success for the declined attempt arrives afterwards. The order is already paid, so it is not
+    // applied: the payment is queued for refund as an unapplied payment.
+    expect(await succeed(declined)).toBe('not_applied');
+    const stray = (await detailOf(order.id)).refunds.find((r) => r.kind === 'unapplied_payment');
+    expect(stray, 'the unapplied payment has a refund').toBeDefined();
+    // The provider declines that refund: it is flagged for a person. The order's own refund is not
+    // carried out, so it stays requested.
+    refundProvider.script({ kind: 'declined', reason: 'declined_by_simulated_bank' });
+    expect(await processRefund(workerContext(), stray?.id ?? '')).toBe('unresolved');
 
     const detail = await detailOf(order.id);
     expect(detail).toMatchObject({
@@ -408,13 +460,13 @@ describe('an order in every state', () => {
     expect(detail.paidAt).not.toBeNull();
     // A list of two, the order's refund first (it was written first).
     expect(detail.refunds).toMatchObject([
-      { id: orderRefund.id, kind: 'order', status: 'requested', unresolvedAt: null },
+      { id: orderRefund?.id, kind: 'order', status: 'requested', unresolvedAt: null },
       {
-        id: strayRefund.id,
+        id: stray?.id,
         kind: 'unapplied_payment',
         status: 'failed',
         failureReason: 'declined_by_simulated_bank',
-        attemptId: stray.id,
+        attemptId: declined.id,
       },
     ]);
     expect(detail.refunds[1]?.unresolvedAt).not.toBeNull();
@@ -422,28 +474,34 @@ describe('an order in every state', () => {
       'succeeded',
       'succeeded_unapplied',
     ]);
-    expect(detail.notifications).toMatchObject([{ status: 'sent', attempts: 0 }]);
-    expect(typesOf(detail)).toEqual(['refund_requested']);
+    // The confirmation email is queued: no worker has sent it.
+    expect(detail.notifications).toMatchObject([{ status: 'queued', attempts: 0 }]);
+    expect(typesOf(detail)).toEqual([
+      'order_created',
+      'payment_attempt_started',
+      'payment_failed',
+      'payment_attempt_started',
+      'payment_succeeded',
+      'refund_requested',
+      'payment_not_applied',
+      'refund_unresolved',
+    ]);
     await expectListAgrees(detail);
   });
 
   it('refunded: refunded and nothing to offer, a replayed payment event flagged', async () => {
     const s = await shop();
-    const order = await makeOrder(ctx.db, {
-      customer: s.customer,
-      lines: [{ product: s.product, quantity: 1 }],
-      paymentStatus: 'refunded',
-    });
-    const attempt = await makeAttempt(ctx.db, order, { status: 'succeeded' });
-    await makeNotification(ctx.db, order, { status: 'sent' });
-    const refund = await makeRefund(ctx.db, order, attempt, {
-      status: 'succeeded',
-      providerReference: 'sim_refund_t1',
-    });
-    await makeEvent(ctx.db, order, { type: 'payment_succeeded', actor: 'provider', data: {} });
-    await makeEvent(ctx.db, order, { type: 'payment_event_ignored', actor: 'provider', data: {} });
-    await makeEvent(ctx.db, order, { type: 'refund_succeeded', actor: 'system', data: {} });
     await checked();
+    const { order } = await createViaApi(s, { quantity: 1 });
+    const attempt = await startPayment(order.id);
+    expect(await succeed(attempt)).toBe('applied');
+    // The same payment reported again under a new event id is not applied twice: it is ignored, and
+    // the order says so.
+    expect(await succeed(attempt)).toBe('ignored');
+    const requested = await requestRefund(order.id);
+    const refund = requested.refunds[0];
+    expect(refund, 'the refund request answers with the refund').toBeDefined();
+    expect(await processRefund(workerContext(), refund?.id ?? '')).toBe('succeeded');
 
     const detail = await detailOf(order.id);
     expect(detail).toMatchObject({
@@ -456,12 +514,15 @@ describe('an order in every state', () => {
     expect(detail.paidAt).not.toBeNull();
     expect(detail.refundedAt).not.toBeNull();
     expect(detail.refunds).toMatchObject([
-      { id: refund.id, kind: 'order', status: 'succeeded', unresolvedAt: null },
+      { id: refund?.id, kind: 'order', status: 'succeeded', unresolvedAt: null },
     ]);
     expect(detail.refunds[0]?.completedAt).not.toBeNull();
     expect(typesOf(detail)).toEqual([
+      'order_created',
+      'payment_attempt_started',
       'payment_succeeded',
       'payment_event_ignored',
+      'refund_requested',
       'refund_succeeded',
     ]);
     await expectListAgrees(detail);

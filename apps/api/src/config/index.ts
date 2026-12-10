@@ -79,6 +79,11 @@ function isCronShape(value: string): boolean {
   return fields.length === 5 && fields.every((field) => CRON_FIELD.test(field));
 }
 
+// The webhook secret of `.env.example`, which is public. A production process refuses it: whoever
+// has read the repository could otherwise sign a "payment succeeded" event for an order they started
+// an attempt on (security review, finding 3b). Kept in step with `.env.example` by a config test.
+const PUBLISHED_EXAMPLE_WEBHOOK_SECRET = 'not-a-real-secret-dev-only-0123456789abc';
+
 const envShape = {
   NODE_ENV: z
     .enum(NODE_ENVS, { error: `must be one of ${NODE_ENVS.join(', ')}` })
@@ -127,6 +132,17 @@ const envSchema = z.object(envShape).superRefine((env, ctx) => {
       code: 'custom',
       path: ['SIMULATOR_ENABLED'],
       message: 'must be false when NODE_ENV is production',
+    });
+  }
+  // The reason names the variable and the rule, never the value.
+  if (
+    env.NODE_ENV === 'production' &&
+    env.PAYMENT_WEBHOOK_SECRET === PUBLISHED_EXAMPLE_WEBHOOK_SECRET
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['PAYMENT_WEBHOOK_SECRET'],
+      message: 'must not be the example secret from .env.example when NODE_ENV is production',
     });
   }
 });
