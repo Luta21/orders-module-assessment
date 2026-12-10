@@ -60,6 +60,30 @@ export const HANDLER_ENTRIES: HandlerEntry[] = [
   refundDlqEntry,
 ];
 
+// What the library stores for a failed job. pg-boss writes the error it is given into
+// `pgboss.job.output`, every own property of it, and a `pg` error carries `detail`, which for a NOT
+// NULL or CHECK violation is the whole failing row (an address, in three tables). So the handler's
+// error is not passed on: a fresh one is, with the name, message, stack, code and constraint, which
+// is what an operator needs to find the failing statement and nothing a row could be in.
+export function storableError(err: unknown): Error {
+  if (!(err instanceof Error)) return new Error('job handler threw a value that is not an error');
+  const safe = new Error(err.message);
+  safe.name = err.name;
+  if (err.stack !== undefined) safe.stack = err.stack;
+  for (const key of ['code', 'constraint'] as const) {
+    const value = (err as Error & Record<string, unknown>)[key];
+    if (typeof value === 'string' || typeof value === 'number') {
+      Object.defineProperty(safe, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return safe;
+}
+
 // Starts a worker per entry, and its schedule if it has one. The queues must exist already: they
 // are installed by `db:migrate`, never by a worker. A handler that throws is logged, with the
 // queue and the job ids and no job data, and the error goes on to the library, which retries or
@@ -83,7 +107,7 @@ export async function registerHandlers(
         await entry.handle(jobs, { ...ctx, log });
       } catch (err) {
         log.error({ err, jobIds: jobs.map((job) => job.id) }, 'job handler failed');
-        throw err;
+        throw storableError(err);
       }
     });
     if (entry.schedule) await boss.schedule(entry.queue, entry.schedule.cron(ctx.config));

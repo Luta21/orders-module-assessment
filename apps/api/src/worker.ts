@@ -2,6 +2,7 @@ import { QUEUES } from '@orders/shared';
 import pino from 'pino';
 import { loadConfigOrExit } from './config/index.ts';
 import { createDb } from './db/client.ts';
+import { serializeError } from './http/logging.ts';
 import { createWorkerBoss } from './jobs/boss.ts';
 import { resolveQueueSpec } from './jobs/queues.ts';
 import { HANDLER_ENTRIES, registerHandlers } from './jobs/registry.ts';
@@ -20,7 +21,8 @@ const GRACE_MS = 25_000;
 const BOSS_STOP_TIMEOUT_MS = 20_000;
 
 const config = loadConfigOrExit();
-const log = pino({ level: config.logLevel });
+// The same `err` serializer as the API's logger: a database error's `detail` holds a whole row.
+const log = pino({ level: config.logLevel, serializers: { err: serializeError } });
 
 const db = createDb(config.databaseUrl, {
   onError: (err) => log.error({ errorName: err.name }, 'database pool error'),
