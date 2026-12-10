@@ -141,7 +141,7 @@ cp .env.example .env              # development values; the payment secret in it
 docker compose up -d --wait       # PostgreSQL 18 (host port 5433) and Mailpit
 npm ci
 npm run db:migrate                # application schema, then the pg-boss schema and queues
-npm run db:seed                   # 5 customers, 6 coupons, 9 products (safe to run twice)
+npm run db:seed                   # 6 customers, 9 coupons, 14 products (safe to run twice)
 npm run dev                       # API, worker and web app together
 ```
 
@@ -155,17 +155,54 @@ Stop with Ctrl+C. To start again from nothing, run `docker compose down -v` and 
 
 ### Seed data
 
-The seed data is ours (only the data structures were specified). It is built so that every rule has a case. On the shop screen you identify yourself by typing a customer's email address and choosing **Continue**; there is no password (authentication is out of scope), and **Switch customer** lets you try the next one.
+The seed data is ours (only the data structures were specified). It is built so that every rule has a case: a core set in `apps/api/seed`, which the automated tests use, and an extra layer in `apps/api/seed/extra` with the edge cases, and `npm run db:seed` loads both. On the shop screen you identify yourself by typing a customer's email address and choosing **Continue**; there is no password (authentication is out of scope), and **Switch customer** lets you try the next one.
 
-| Customer | Email             | Country, currency | Coupons                                                                  |
-| -------- | ----------------- | ----------------- | ------------------------------------------------------------------------ |
-| Alice    | alice@example.com | GB, GBP           | `SAVE10` 10% off everything, `FURN15` 15% off furniture, `OLD20` expired |
-| Brian    | brian@example.com | IE, EUR           | `ELEC5` 5% off electronics, `HALF` 12.5% off everything                  |
-| Ciara    | ciara@example.com | IE, GBP           | none (Irish VAT, priced in pounds)                                       |
-| David    | david@example.com | GB, EUR           | `NOMATCH` 10% off furniture (rejected on an electronics-only cart)       |
-| Emma     | emma@example.com  | GB, GBP           | none                                                                     |
+| Customer | Email                   | Country, currency | Coupons                                                                       |
+| -------- | ----------------------- | ----------------- | ----------------------------------------------------------------------------- |
+| Alice    | alice@example.com       | GB, GBP           | `SAVE10` 10% off everything, `FURN15` 15% off furniture, `OLD20` expired      |
+| Brian    | brian@example.com       | IE, EUR           | `ELEC5` 5% off electronics, `HALF` 12.5% off everything                       |
+| Ciara    | ciara@example.com       | IE, GBP           | none (Irish VAT, priced in pounds)                                            |
+| David    | david@example.com       | GB, EUR           | `NOMATCH` 10% off furniture (rejected on an electronics-only cart)            |
+| Emma     | emma@example.com        | GB, GBP           | none                                                                          |
+| Frank    | frank.walsh@example.com | IE, EUR           | `ALMOSTFREE` 99.99%, `TINY` 0.01%, `WELCOME5` 5% (the extra edge cases below) |
 
 Products worth trying: Armchair (stock 1, the last-unit race), Cable (stock 0 but backorders allowed), Monitor (sold out), Laptop (priced in GBP only, so hidden from euro customers) and Gift wrap (EUR only). Sofa, Desk, Headphones and Notebook are ordinary.
+
+The extra layer adds the cases that are hard to build by hand:
+
+| Try                                   | What it shows                                                                                                                      |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Frank, typed in any case              | His address is stored as `Frank.Walsh@Example.com` and is found by any spelling. `ALMOSTFREE` is the highest legal coupon, 99.99%. |
+| Cushion (stock 3, backorders allowed) | Backorder with stock above zero: order five and the stock goes to -2.                                                              |
+| Pencil                                | At 23% VAT the tax on one is exactly half a cent, so the half-up rule is visible: 250 + 58 = 308.                                  |
+| Sticker (one penny or cent)           | A coupon on it is refused: `TINY` rounds to nothing and `ALMOSTFREE` would make the order free.                                    |
+| Workstation (5,000.00, stock 120)     | The highest price the system accepts: 99 of them still fit inside the integer range.                                               |
+| Prototype (no price in any currency)  | Never listed for any customer, and an order for it by API is refused as `product_not_purchasable`.                                 |
+
+### Demo orders: every state in one command
+
+An empty Orders screen shows nothing to look at. With `npm run dev` running and a freshly seeded shop, open a second terminal and run:
+
+```bash
+npm run demo:orders
+```
+
+It creates ten orders through the public API, as a customer would, and prints each one (it waits a few seconds if the API is still starting, and takes about half a minute). Nothing is inserted by hand, so stock, counters, emails and the timeline are exactly what the code produces. Two steps need the clock, so it moves an order's deadline back and runs the real expiry, and one needs a failing mailbox, so it switches Mailpit's chaos mode on for one payment and off again.
+
+| Order      | State                                                                          | Customer |
+| ---------- | ------------------------------------------------------------------------------ | -------- |
+| ORD-100001 | paid, `FURN15` on a mixed cart (GB, GBP)                                       | Alice    |
+| ORD-100002 | paid in euros with Irish VAT and `ELEC5` (IE, EUR)                             | Brian    |
+| ORD-100003 | paid, then fully refunded (the stock is back)                                  | Emma     |
+| ORD-100004 | pending, no payment started: **Pay now** is offered                            | Ciara    |
+| ORD-100005 | pending, a payment waiting for the bank: **Approve** or **Decline**            | David    |
+| ORD-100006 | payment declined, still payable                                                | Emma     |
+| ORD-100007 | declined, then paid on a second attempt (address and coupon typed in odd case) | Frank    |
+| ORD-100008 | expired unpaid: the stock is back and the abandoned count is up                | Brian    |
+| ORD-100009 | expired; a late payment was not applied and was refunded on its own            | Ciara    |
+| ORD-100010 | paid, but the confirmation email is `dead`: re-drive it (below)                | Alice    |
+
+The two pending orders expire ten minutes after the command ran, which is also worth watching. The command refuses to run if any order exists (start again with `docker compose down -v`), and it never orders the Armchair, Desk, Monitor, Cable or Cushion, so their stock cases stay as seeded. It finds Mailpit at `http://localhost:8025`; set `MAILPIT_URL` if yours is elsewhere. A declined refund and an unresolved refund depend on the refund simulator's mode, which the worker reads once at start, so the command cannot make them; the steps are under "Operating the simulated parts".
 
 ### Try the whole flow
 
@@ -181,6 +218,7 @@ Products worth trying: Armchair (stock 1, the last-unit race), Cable (stock 0 bu
 - **Email failures:** Mailpit's chaos mode makes sends fail on demand. For a temporary failure (the worker retries with backoff, the order is unaffected): `curl -X PUT http://localhost:8025/api/v1/chaos -H 'Content-Type: application/json' -d '{"Recipient":{"ErrorCode":451,"Probability":100}}'`. Use `ErrorCode` 550 for a permanent one (the notification becomes `dead`). Switch it off with `-d '{}'` (the call replaces the whole configuration).
 - **Re-drive a dead email:** find it with `docker compose exec postgres psql -U orders -d orders -c "select id, order_id from email_notifications where status = 'dead'"`, then `npm run email:redrive -- <notificationId>`.
 - **Refund simulator mode:** `REFUND_SIMULATOR_MODE` in `.env` is `success` (default), `decline` (a definite decline: the order returns to `paid`) or `timeout` (no answer: retried with the same key, then flagged). The worker reads it at start, so restart `npm run dev` after changing it.
+- **See a declined or an unresolved refund** (the demo command cannot make them): stop `npm run dev`, set `REFUND_SIMULATOR_MODE=decline` (or `timeout`) in `.env`, start it again, pay an order and choose **Request refund**. A decline returns the order to `paid` with the refund marked failed. With `timeout` the worker retries with the same key and then flags the refund as unresolved; at the default retry budget that takes a long time, so for a quick look also set `JOB_RETRY_LIMIT=2`, `JOB_RETRY_BASE_SECONDS=1` and `JOB_RETRY_MAX_DELAY_SECONDS=1` in `.env` and run `npm run db:migrate` again before starting (the delays are stored in the queue rows); the refund is then flagged within about ten seconds.
 - **Re-drive an unresolved refund** (retries exhausted, or a declined refund of a late payment): `docker compose exec postgres psql -U orders -d orders -c "select id, order_id from refunds where unresolved_at is not null"`, then `npm run refund:redrive -- <refundId>`.
 - **The simulator** is mounted only when `SIMULATOR_ENABLED=true`. Both processes refuse to start with it enabled when `NODE_ENV=production`.
 
@@ -248,7 +286,7 @@ The complete list, with reasons, is section 20 of [docs/design.md](docs/design.m
 One command runs the unit, integration and component tests, and it needs Docker running (the integration tests start their own PostgreSQL 18 and Mailpit containers with Testcontainers, so the Compose services do not have to be up). The browser tests are a separate command, described below.
 
 ```bash
-npm test                 # about four minutes on the author's laptop
+npm test                 # about five minutes on the author's laptop
 npm run typecheck        # tsc --noEmit in every workspace and in the e2e project
 npm run lint             # ESLint with type-aware rules, then Prettier
 ```

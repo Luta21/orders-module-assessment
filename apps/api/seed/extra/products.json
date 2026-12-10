@@ -1,0 +1,47 @@
+[
+  {
+    "id": "prod_cushion",
+    "name": "Cushion",
+    "shortDescription": "Velvet cushion: three in stock and more can be backordered",
+    "inStock": 3,
+    "allowSellingWhenOutOfStock": true,
+    "category": "furniture",
+    "priceList": { "gbpMinor": 1999, "eurMinor": 2299 }
+  },
+  {
+    "id": "prod_pencil",
+    "name": "Pencil",
+    "shortDescription": "HB pencil: with Irish VAT the tax is exactly half a cent",
+    "inStock": 200,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 250, "eurMinor": 250 }
+  },
+  {
+    "id": "prod_sticker",
+    "name": "Sticker",
+    "shortDescription": "Promotional sticker at one penny or one cent, for coupons that round to nothing",
+    "inStock": 1000,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": { "gbpMinor": 1, "eurMinor": 1 }
+  },
+  {
+    "id": "prod_workstation",
+    "name": "Workstation",
+    "shortDescription": "Workstation at the highest price the system accepts",
+    "inStock": 120,
+    "allowSellingWhenOutOfStock": false,
+    "category": "electronics",
+    "priceList": { "gbpMinor": 500000, "eurMinor": 500000 }
+  },
+  {
+    "id": "prod_prototype",
+    "name": "Prototype",
+    "shortDescription": "No price in any currency: never offered, cannot be ordered",
+    "inStock": 10,
+    "allowSellingWhenOutOfStock": false,
+    "category": null,
+    "priceList": {}
+  }
+]

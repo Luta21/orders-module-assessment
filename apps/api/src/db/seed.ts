@@ -87,6 +87,33 @@ export async function loadSeedFiles(dir: string): Promise<SeedData> {
   };
 }
 
+// The seed in layers (design section 12.1): the first directory is the core, each later one adds
+// cases. An id, an address (compared in lower case) or a coupon code of one customer that appears
+// twice would be skipped silently by the insert, so it is refused here instead.
+export async function loadSeedLayers(dirs: string[]): Promise<SeedData> {
+  const merged: SeedData = { customers: [], products: [] };
+  for (const dir of dirs) {
+    const layer = await loadSeedFiles(dir);
+    merged.customers.push(...layer.customers);
+    merged.products.push(...layer.products);
+  }
+  const seen = new Set<string>();
+  const once = (kind: string, value: string): void => {
+    const key = `${kind}:${value}`;
+    if (seen.has(key)) throw new Error(`seed has two ${kind} ${value}`);
+    seen.add(key);
+  };
+  for (const customer of merged.customers) {
+    once('customer id', customer.id);
+    once('customer email', customer.email.toLowerCase());
+    for (const coupon of customer.discountCoupons) {
+      once('coupon', `${customer.id}/${coupon.code.toLowerCase()}`);
+    }
+  }
+  for (const product of merged.products) once('product id', product.id);
+  return merged;
+}
+
 // Inserts the rows that are missing and leaves every existing row as it is, so running it again
 // changes nothing, and never resets stock, counters or orders the module has changed since. It
 // returns how many rows it inserted. One transaction: customers, then their coupons, then

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "cus_frank",
+    "name": "Frank Walsh",
+    "email": "Frank.Walsh@Example.com",
+    "deliveryCountry": "IE",
+    "orderCurrency": "EUR",
+    "completedOrdersCount": 12,
+    "abandonedOrdersCount": 4,
+    "discountCoupons": [
+      { "code": "ALMOSTFREE", "expired": false, "discountPercentage": 99.99, "category": null },
+      { "code": "TINY", "expired": false, "discountPercentage": 0.01, "category": null },
+      { "code": "WELCOME5", "expired": false, "discountPercentage": 5, "category": null }
+    ]
+  }
+]
