@@ -304,3 +304,74 @@ describe('logging', () => {
     expect(lines.join('')).not.toContain('nobody@example.com');
   });
 });
+
+// Security review, finding 6: no header told a browser not to sniff a body, not to cache it, or not
+// to send the address of the page in a Referer. The order detail holds an address and the contents
+// of an order, so a shared cache must not keep it. Strict-Transport-Security and a content security
+// policy belong to the proxy and the static host, which this process does not stand in for.
+describe('security headers on every answer', () => {
+  const EXPECTED = {
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+  };
+
+  const answers: Array<[string, () => Promise<{ headers: Record<string, unknown> }>]> = [];
+  const request = (method: 'GET' | 'POST', url: string, payload?: object | string) => {
+    const app = makeApp();
+    app.get('/api/test/ok', async () => ({ ok: true }));
+    return app.inject({
+      method,
+      url,
+      ...(payload === undefined
+        ? {}
+        : { payload, headers: { 'content-type': 'application/json' } }),
+    });
+  };
+  answers.push(
+    ['a 200', () => request('GET', '/api/test/ok')],
+    ['a 200 from a health route', () => request('GET', '/api/health/live')],
+    ['a 404 for an unknown path', () => request('GET', '/api/nope')],
+    ['a 404 for an unknown path outside /api', () => request('GET', '/')],
+    ['a 400 from schema validation', () => request('POST', '/api/test/echo', { n: 'x' })],
+    ['a 400 for malformed JSON', () => request('POST', '/api/test/echo', '{"n": ')],
+    ['a 400 from the framework for a bad percent-encoding', () => request('GET', '/api/%zz')],
+    ['a 409 from an AppError', () => request('GET', '/api/test/stock')],
+    ['a 500', () => request('GET', '/api/test/boom')],
+  );
+
+  it.each(answers)('is on %s', async (_name, send) => {
+    const response = await send();
+    for (const [name, value] of Object.entries(EXPECTED)) {
+      expect(response.headers[name], name).toBe(value);
+    }
+  });
+
+  it('is on a 503 from readiness, beside Retry-After', async () => {
+    const app = makeApp({
+      readiness: async () => {
+        throw new Error('database down');
+      },
+    });
+    const response = await app.inject({ method: 'GET', url: '/api/health/ready' });
+    expect(response.statusCode).toBe(503);
+    expect(response.headers['retry-after']).toBe('5');
+    for (const [name, value] of Object.entries(EXPECTED)) {
+      expect(response.headers[name], name).toBe(value);
+    }
+  });
+
+  it('is on a 401 from the webhook, whose body is not parsed before the signature', async () => {
+    const response = await request('POST', '/api/webhooks/payments', '{"id": ');
+    expect(response.statusCode).toBe(401);
+    for (const [name, value] of Object.entries(EXPECTED)) {
+      expect(response.headers[name], name).toBe(value);
+    }
+  });
+
+  it('does not change the content type or the request id of a problem', async () => {
+    const response = await request('GET', '/api/nope');
+    expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(response.headers['x-request-id']).toBeDefined();
+  });
+});

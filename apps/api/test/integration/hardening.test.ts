@@ -3,7 +3,7 @@ import { QUEUES } from '@orders/shared';
 import { sql, type Kysely } from 'kysely';
 import pino from 'pino';
 import type { PgBoss } from 'pg-boss';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig, type Config } from '../../src/config/index.ts';
 import { createDb } from '../../src/db/client.ts';
 import { migrateToLatest } from '../../src/db/migrator.ts';
@@ -17,7 +17,11 @@ import {
 } from '../../src/jobs/boss.ts';
 import { registerHandlers } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
-import { makeCustomer } from '../support/factories.ts';
+import { startTestApp, type TestApp } from '../support/app.ts';
+import { closeTestBoss } from '../support/boss.ts';
+import { closeTestDb, resetDb } from '../support/db.ts';
+import { makeCustomer, makeOrder, makeProduct } from '../support/factories.ts';
+import { assertInvariants, captureBaseline, type Baseline } from '../support/invariants.ts';
 import { createPrivateDatabase, type PrivateDatabase } from '../support/privateDb.ts';
 import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 
@@ -133,4 +137,88 @@ describe('a failed job stores no row data (finding 6.6)', () => {
     expect(logged).toContain('customers_completed_orders_count_chk');
     expect(logged).not.toContain(PROBE);
   }, 60_000);
+});
+
+// ---- finding 6: security headers on the real routes ----------------------------------------------------
+
+describe('the real routes answer with the security headers (finding 6)', () => {
+  let ctx: TestApp;
+  let baseline: Baseline;
+
+  beforeAll(async () => {
+    ctx = await startTestApp();
+  });
+
+  afterAll(async () => {
+    await ctx.stop();
+    await closeTestBoss();
+    await closeTestDb();
+  });
+
+  beforeEach(async () => {
+    await resetDb(ctx.db);
+    baseline = await captureBaseline(ctx.db);
+  });
+
+  afterEach(async () => {
+    await assertInvariants(ctx.db, baseline);
+  });
+
+  const EXPECTED = {
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+  };
+
+  function expectHeaders(headers: Record<string, unknown>) {
+    for (const [name, value] of Object.entries(EXPECTED)) expect(headers[name], name).toBe(value);
+  }
+
+  it('sends no-store with the order detail, which holds an address and the order contents', async () => {
+    const customer = await makeCustomer(ctx.db, { email: 'headers-buyer@example.com' });
+    const product = await makeProduct(ctx.db, { inStock: 5 });
+    const order = await makeOrder(ctx.db, { customer, lines: [{ product, quantity: 1 }] });
+
+    const response = await ctx.app.inject({ method: 'GET', url: `/api/orders/${order.id}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('headers-buyer@example.com');
+    expectHeaders(response.headers);
+  });
+
+  it('sends them with the list, the catalogue, a lookup, a missing order and a refused request', async () => {
+    const customer = await makeCustomer(ctx.db, { email: 'headers-list@example.com' });
+    const requests = [
+      { method: 'GET', url: '/api/orders', expected: 200 },
+      { method: 'GET', url: `/api/products?customerId=${customer.id}`, expected: 200 },
+      {
+        method: 'POST',
+        url: '/api/customers/lookup',
+        payload: { email: customer.email },
+        expected: 200,
+      },
+      {
+        method: 'POST',
+        url: '/api/customers/lookup',
+        payload: { email: 'nobody-here@example.com' },
+        expected: 404,
+      },
+      {
+        method: 'GET',
+        url: '/api/orders/00000000-0000-4000-8000-000000000000',
+        expected: 404,
+      },
+      { method: 'GET', url: '/api/orders/not-a-uuid', expected: 400 },
+      { method: 'POST', url: '/api/orders', payload: {}, expected: 400 },
+    ] as const;
+    for (const request of requests) {
+      const response = await ctx.app.inject({
+        method: request.method,
+        url: request.url,
+        ...('payload' in request ? { payload: request.payload } : {}),
+      });
+      expect(response.statusCode, `${request.method} ${request.url}`).toBe(request.expected);
+      expectHeaders(response.headers);
+    }
+  });
 });

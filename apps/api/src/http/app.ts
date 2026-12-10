@@ -54,8 +54,18 @@ const CONNECTIONS_CHECKING_INTERVAL_MS = 5_000;
 
 const PROBLEM_CONTENT_TYPE = 'application/problem+json; charset=utf-8';
 
+// Set twice on most answers (here and in the `onSend` hook), which changes nothing. An error Fastify
+// answers before it has chosen a route (a bad percent-encoding) skips the hooks, so the problem
+// writer sets them as well.
+function setSecurityHeaders(reply: FastifyReply): void {
+  reply.header('x-content-type-options', 'nosniff');
+  reply.header('cache-control', 'no-store');
+  reply.header('referrer-policy', 'no-referrer');
+}
+
 function sendProblem(request: FastifyRequest, reply: FastifyReply, err: unknown): FastifyReply {
   const { status, body } = toProblem(err, request.id);
+  setSecurityHeaders(reply);
   // The `onRequest` hook sets it for every request that reaches a route; an error Fastify answers
   // before routing (a path that is too long, a bad percent-encoding) skips the hooks, so it is set
   // here too. Setting the same value twice changes nothing.
@@ -97,6 +107,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+  });
+  // Headers on every answer, errors and framework answers included (security review, finding 6):
+  // no content sniffing, no caching (the order detail holds an address and the contents of an order,
+  // and a shared cache must not keep it), and no Referer carrying the address of the page. What this
+  // process does not set on purpose: Strict-Transport-Security (it speaks plain HTTP behind a proxy,
+  // which owns TLS) and a Content-Security-Policy (the answers are JSON; the policy belongs to
+  // whatever serves the web app). Design section 17 names both as production items.
+  app.addHook('onSend', async (_request, reply, payload) => {
+    setSecurityHeaders(reply);
+    return payload;
   });
   app.setErrorHandler((err, request, reply) => sendProblem(request, reply, err));
   app.setNotFoundHandler((request, reply) =>
