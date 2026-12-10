@@ -253,6 +253,14 @@ describe('redactAddresses', () => {
     ['bob+news@mail.example.co.uk', '[recipient]'],
     ['bob@bücher.example', '[recipient]'],
     ['<bob@example.com>: rejected\r\nnext line', '<[recipient]>: rejected\r\nnext line'],
+    // A server may quote the address it refuses: in double or single quotes, or in square brackets.
+    ['"bob@example.com"', '[recipient]'],
+    ["'bob@example.com'", '[recipient]'],
+    ['[bob@example.com]', '[recipient]'],
+    ['rcpt="bob@example.com"', '[recipient]'],
+    ["rcpt='bob@example.com'", '[recipient]'],
+    ['rcpt=[bob@example.com]', '[recipient]'],
+    ['550 user "bob@example.com" unknown', '550 user [recipient] unknown'],
   ])('turns %j into %j', (input, expected) => {
     expect(redactAddresses(input)).toBe(expected);
   });
