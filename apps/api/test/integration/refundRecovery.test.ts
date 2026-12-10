@@ -895,6 +895,38 @@ describe('redriveRefund: races and failures', () => {
     expect(await refundJobs()).toEqual([]);
   });
 
+  it('keeps no job when the commit itself fails: the job and the reset stand or fall together', async () => {
+    const { refund, order } = await orderStory({ unresolved: true });
+    const before = await refundRow(refund.id);
+    // A constraint trigger that refuses at commit: every statement of the re-drive succeeds, and the
+    // transaction still fails at the end. A job written outside that transaction (through the pool,
+    // say) would already be committed and would stay behind, for a worker to find the refund still
+    // flagged and skip it, and the re-drive would be lost.
+    await sql`
+      create function refuse_redrive() returns trigger language plpgsql as $$
+      begin
+        raise exception 'redrive refused at commit';
+      end $$`.execute(db);
+    await sql`
+      create constraint trigger refuse_redrive_at_commit
+      after update on refunds
+      deferrable initially deferred
+      for each row execute function refuse_redrive()`.execute(db);
+    try {
+      await expect(redriveRefund(deps(), refund.id)).rejects.toThrow(/redrive refused at commit/);
+      expect(await refundRow(refund.id)).toEqual(before);
+      expect(await eventsOf(order.id)).toEqual([]);
+      expect(await refundJobs()).toEqual([]);
+    } finally {
+      await sql`drop trigger if exists refuse_redrive_at_commit on refunds`.execute(db);
+      await sql`drop function if exists refuse_redrive()`.execute(db);
+    }
+
+    // Nothing of the failed try is left: the same call, run again, goes through.
+    expect(await redriveRefund(deps(), refund.id)).toBe('redriven');
+    expect(await refundJobs()).toHaveLength(1);
+  });
+
   it('keeps no transaction open once it has answered', async () => {
     const { refund } = await orderStory({ unresolved: true });
     await redriveRefund(deps(), refund.id);
