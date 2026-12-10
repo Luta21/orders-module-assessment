@@ -25,6 +25,7 @@ import { SimulatedPaymentProvider } from '../../src/modules/simulator/provider.t
 import { TEST_WEBHOOK_SECRET } from '../support/env.ts';
 import { makeCustomer, makeProduct } from '../support/factories.ts';
 import { createPrivateDatabase, type PrivateDatabase } from '../support/privateDb.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { postWebhook, signedEvent } from '../support/webhook.ts';
 
 // I19 (design sections 9 and 14): an email address appears nowhere it should not. One scenario is run
@@ -226,7 +227,7 @@ beforeAll(async () => {
       { ...emailEntry, work },
       { ...emailDlqEntry, work },
     ],
-    { db, config, log: workerLog, email: sender },
+    { db, config, log: workerLog, email: sender, refund: new ScriptedRefundProvider() },
   );
 
   // ---- the scenario ---------------------------------------------------------------------------------
