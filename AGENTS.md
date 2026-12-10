@@ -4,7 +4,7 @@ Read this first in every session. Update it before ending a session. It tracks p
 
 ## 1. Mission
 
-Build the **Orders module** for the Fena full-stack engineering assessment: orders with coupons and VAT, simulated payments, automatic expiry of unpaid orders, asynchronous confirmation email, full refunds, and order management screens. The bar is **production-ready, senior-grade**, with no time constraint. Senior-grade means depth of correctness, tests, operability and documentation, not breadth of technology: the brief says to prioritise "a reliable and maintainable solution over unnecessary complexity".
+Build the **Orders module** for a full-stack engineering assessment: orders with coupons and VAT, simulated payments, automatic expiry of unpaid orders, asynchronous confirmation email, full refunds, and order management screens. The bar is **production-ready, senior-grade**, with no time constraint. Senior-grade means depth of correctness, tests, operability and documentation, not breadth of technology: the brief says to prioritise "a reliable and maintainable solution over unnecessary complexity".
 
 ## 2. Source of truth and precedence
 
@@ -28,7 +28,7 @@ If the design is wrong or incomplete, **change the design first** (and log the d
 
 ## 4. Scope contract
 
-**In scope:** every ID in `docs/spec.md` (T1 to T4, G1 to G7, P1 to P5, AR1 to AR9, M1 to M3, X1, DR1 to DR11, R1 to R23, DL1 to DL8, AI1 to AI5, S1 to S4) and every row of the traceability matrix in `docs/design.md` §15, which adds the role signals J1, J2 and Q1.
+**In scope:** every ID in `docs/spec.md` (T1 to T4, G1 to G7, P1 to P5, AR1 to AR9, M1 to M3, X1, DR1 to DR11, R1 to R23, DL1 to DL8, AI1 to AI5, S1 to S4) and every row of the traceability matrix in `docs/design.md` §15, which adds the quality signals J1, J2 and Q1.
 
 **Out of scope (non-goals):** authentication and access control, customer and product management, partial refunds, real payment or email providers, FX, tax exemptions and reduced rates, fulfilment and shipping, invoices, multi-warehouse stock, coupon single-use enforcement, i18n, deployment and cloud provisioning.
 

@@ -1,6 +1,6 @@
 # Orders module: design
 
-**Status:** v1 (2026-12-08), independently reviewed (requirements coverage, implementation readiness, use cases, domain model, code-level contracts) and approved by the user on 2026-12-08. The user has confirmed the quality-bar reading (depth, not breadth) and calls C1, C2, C3, C7 and C12 (Section 16). No code exists yet; the implementation plan comes next.
+**Status:** v1 (2026-12-08), independently reviewed (requirements coverage, implementation readiness, use cases, domain model, code-level contracts) and approved by the user on 2026-12-08. The user has confirmed the quality-bar reading (depth, not breadth) and calls C1, C2, C3, C7 and C12 (Section 16). The code was built phase by phase against this document; every point the build settled is written back into it at the phase gate (the decision log is in `AGENTS.md`).
 
 **Requirements contract:** `docs/spec.md` holds the brief's non-negotiables as stable IDs (T, G, P, AR, M, X, DR, R, DL, AI, S). This design must satisfy every one; Section 15 maps each ID to a mechanism and a test. If they disagree, this design is wrong.
 
@@ -8,9 +8,9 @@
 
 ## 1. Intent
 
-Design and build the **Orders module** of an existing e-commerce system for the Fena full-stack engineering assessment. Customers and products already exist (seeded); this module adds order creation (with coupons and VAT), simulated payments, automatic expiry of unpaid orders, an asynchronous confirmation email, full refunds, and order management screens.
+Design and build the **Orders module** of an existing e-commerce system for a full-stack engineering assessment. Customers and products already exist (seeded); this module adds order creation (with coupons and VAT), simulated payments, automatic expiry of unpaid orders, an asynchronous confirmation email, full refunds, and order management screens.
 
-Why it matters: the assessment grades how a feature goes from loosely specified business requirements to something that could run in production. The brief says requirements are "intentionally incomplete", asks for researched assumptions, a production-minded architecture (multiple instances, background work, failures, restarts), and prefers "a simple, well-thought-out solution" over "a complex solution without clear justification". The role (Product-Minded JavaScript Developer at a UK FCA-regulated Open Banking payments company) stresses idempotency, retries, webhooks, signed requests and partial failures. The quality bar set by the user is **production-ready, senior-developer grade, with no time constraint**. Read against the brief's own wording (it does not expect "a perfect or fully production-ready implementation" and prefers "a simple, well-thought-out solution"), the user confirmed on 2026-12-08 that this means **depth, not breadth**: correctness, concurrency safety, tests and clear explanations in the core; no operations tooling or extra infrastructure, with production needs described rather than built.
+Why it matters: the assessment grades how a feature goes from loosely specified business requirements to something that could run in production. The brief says requirements are "intentionally incomplete", asks for researched assumptions, a production-minded architecture (multiple instances, background work, failures, restarts), and prefers "a simple, well-thought-out solution" over "a complex solution without clear justification". The domain (payments) stresses idempotency, retries, webhooks, signed requests and partial failures. The quality bar set by the user is **production-ready, senior-developer grade, with no time constraint**. Read against the brief's own wording (it does not expect "a perfect or fully production-ready implementation" and prefers "a simple, well-thought-out solution"), the user confirmed on 2026-12-08 that this means **depth, not breadth**: correctness, concurrency safety, tests and clear explanations in the core; no operations tooling or extra infrastructure, with production needs described rather than built.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -65,7 +65,7 @@ Why it matters: the assessment grades how a feature goes from loosely specified 
 |---|---|---|
 | Async work and atomic enqueue | **Postgres + pg-boss + Kysely.** The job row is written in the same transaction as the state change (`boss.send(q, data, { db: fromKysely(trx) })`), so a job exists if and only if the change commits. Retry, backoff, dead-letter, cron and crash recovery are library behaviour. | *Hand-rolled outbox table and poller:* every line ours, but we own lease recovery, backoff, dead-letter and cron correctness (about 120 to 200 lines, estimate); close to a tie, user chose pg-boss. *Redis + BullMQ:* enqueue cannot join the Postgres transaction, so a crash between commit and enqueue loses the job; extra infrastructure. |
 | Process model | **Modular monolith, two entrypoints**: `api` (HTTP, stateless, N instances) and `worker` (jobs and cron, N instances). Same codebase and database. | *One process doing both:* contradicts §5 ("different workloads and responsibilities", "independently of incoming API requests"). *Microservices:* unjustified complexity at this size. |
-| Payment simulation | **Isolated simulator module that behaves like an Open Banking provider**: the UI asks the simulator to approve or decline; the simulator enqueues a webhook delivery; a worker POSTs a **signed** event to `/webhooks/payments`; the webhook endpoint verifies the signature, de-duplicates by event id, and applies the result. | *Direct call from the "pay" button into the payment service:* simpler, but bypasses signature verification, event de-duplication, asynchronous arrival and retry, which are exactly what the real integration has and what the role stresses (webhooks, signed requests, idempotency). The simulator is one directory behind one flag and is deleted in production. This is the part most likely to look like gold-plating; it is kept because it traces to those role signals (Section 15, row J2). **Confirmed by the user (2026-12-08): keep the signed-webhook loop.** |
+| Payment simulation | **Isolated simulator module that behaves like an Open Banking provider**: the UI asks the simulator to approve or decline; the simulator enqueues a webhook delivery; a worker POSTs a **signed** event to `/webhooks/payments`; the webhook endpoint verifies the signature, de-duplicates by event id, and applies the result. | *Direct call from the "pay" button into the payment service:* simpler, but bypasses signature verification, event de-duplication, asynchronous arrival and retry, which are exactly what the real integration has and what payment integrations stress (webhooks, signed requests, idempotency). The simulator is one directory behind one flag and is deleted in production. This is the part most likely to look like gold-plating; it is kept because it traces to those quality signals (Section 15, row J2). **Confirmed by the user (2026-12-08): keep the signed-webhook loop.** |
 | Expiry | **`expires_at` column + one guarded UPDATE**, triggered by a delayed per-order job (precision) and a once-a-minute sweeper (correctness backstop). | *Timers in the API process:* lost on restart, duplicated across instances. *Only the sweeper:* up to a minute late. *Only the delayed job:* a lost job means a stuck order. |
 | Consistency across steps | **One ACID transaction per step, a guarded state machine, and the outbox for outbound effects.** The order row is the process state (Section 5, "Consistency model"). | *Saga framework or orchestrator (saga log, step engine, durable-workflow engine):* it replaces one ACID transaction when a business operation spans separately owned databases. Here there is one database, so a saga would trade automatic rollback and isolation for hand-written compensations, and add a component that maps to no requirement (brief §5: "a simple, well-thought-out solution is preferable"). The saga vocabulary is kept to explain the design and to harden the three external boundaries. |
 | Local run | **Docker Compose** (Postgres 18, Mailpit) + processes on the host. | *Embedded Postgres / PGlite / SQLite:* cannot demonstrate row locks and `SKIP LOCKED` across processes. |
@@ -379,7 +379,7 @@ CI (GitHub Actions): install, `tsc --noEmit`, lint, unit and integration tests (
 
 ## 15. Traceability: every requirement to a mechanism and a test
 
-IDs are those of `docs/spec.md`. Test IDs (U, I, E, W) are those of Section 13. J1, J2 and Q1 are role signals from the job advertisement, not from the brief; INV is the project's own engineering invariants. "Phase P2" to "phase P14" are build phases (`AGENTS.md`); `P1` to `P5` as requirement IDs are the brief's priorities. Every spec ID appears below, and every row below names a spec ID or one of J1, J2, Q1, INV.
+IDs are those of `docs/spec.md`. Test IDs (U, I, E, W) are those of Section 13. J1, J2 and Q1 are quality signals the design adds beyond the brief; INV is the project's own engineering invariants. "Phase P2" to "phase P14" are build phases (`AGENTS.md`); `P1` to `P5` as requirement IDs are the brief's priorities. Every spec ID appears below, and every row below names a spec ID or one of J1, J2, Q1, INV.
 
 | Req | Requirement (short) | Mechanism | Proven by |
 |---|---|---|---|
@@ -415,9 +415,9 @@ IDs are those of `docs/spec.md`. Test IDs (U, I, E, W) are those of Section 13. 
 | AR7 | Future increased load | stateless scale-out; prod diagram (queue to SQS, read replicas, pooling) | (README) |
 | AR8 | Identify infrastructure components and responsibilities | diagram and component table (Sections 5, 17) | README review (phase P13) |
 | AR9 | Simulated components demonstrate intended behaviour | payment: approve or decline, delivered asynchronously through the queue; refund: success, decline and timeout modes; email: Mailpit chaos and `FakeEmailSender` | I7, I14, I15, E3 |
-| J1 | Role signal: idempotency, retries, partial failures | `Idempotency-Key`, retry, rollback tests, key retention cleanup | I4, I5, I14, I21 |
-| J2 | Role signal: webhooks and signed requests | signed webhook endpoint, dedupe | U7, I11 |
-| Q1 | Role signal: regulated-payments data handling (no PII in logs or URLs) | ids in URLs, emails only in bodies, query-less request log, redacted SMTP replies | I19 |
+| J1 | Quality signal: idempotency, retries, partial failures | `Idempotency-Key`, retry, rollback tests, key retention cleanup | I4, I5, I14, I21 |
+| J2 | Quality signal: webhooks and signed requests | signed webhook endpoint, dedupe | U7, I11 |
+| Q1 | Quality signal: regulated-payments data handling (no PII in logs or URLs) | ids in URLs, emails only in bodies, query-less request log, redacted SMTP replies | I19 |
 | INV | Engineering invariants (`AGENTS.md` Section 6): errors are `application/problem+json` with stable codes, a request id on every answer | error catalogue (Section 9), request id | I30 |
 
 Remaining spec rows, grouped where one mechanism covers several:
@@ -460,7 +460,7 @@ Anything added to the build that maps to no row needs a one-line reason in the d
 | C9 | `completed_orders_count` increments on payment, `abandoned_orders_count` on expiry; a refund does not decrement | counters record history |
 | C10 | Currency and country come from the customer and cannot be overridden | prevents price and VAT tampering |
 | C11 | No email is sent for refunds | not requested |
-| C12 | Payment simulation uses the signed-webhook loop | traces to the role's webhook and signature emphasis; simplification is allowed on request |
+| C12 | Payment simulation uses the signed-webhook loop | traces to the webhook and signature emphasis of the payments domain; simplification is allowed on request |
 | C13 | `Idempotency-Key` is required on create and refund, scoped as in Section 9, retained 24 hours | the role stresses idempotency |
 | C14 | An expired order cannot be revived; the customer creates a new one | stock was released |
 | C15 | Limits: 1 to 99 per line, 20 distinct lines | basic robustness |
@@ -510,7 +510,7 @@ Responsibilities and data flows in the production shape:
 |---|---|
 | 8.1 Source code | repository |
 | README (user decision, 2026-12-08) | A full README, with the architecture diagram first and a short summary at the top so the "practical and concise" request (brief §8.7) is still met at a glance. `AGENTS.md` (phases and rules) and this design ship with it; the working analysis, stack research and spec stay out of the repository. This design must therefore read on its own when shipped: no references to unshipped documents, and requirement IDs explained in place. |
-| 8.2 Setup | README: Node version, `docker compose up -d --wait`, `npm install`, `npm run db:migrate`, `npm run db:seed`, `npm run dev` (api, two workers, web), `npm test` |
+| 8.2 Setup | README: Node version, `docker compose up -d --wait`, `npm ci`, `npm run db:migrate`, `npm run db:seed`, `npm run dev` (API, worker and web together), `npm test` |
 | 8.3 Architecture diagram | README Mermaid (production flowchart, payment-to-email sequence, state diagram) with implemented / simulated / to-introduce table (Section 17) |
 | 8.4 Decisions, assumptions, limitations | README, from Sections 4, 7, 16 and 20 (known limitations) |
 | 8.5 Automated tests | Section 13, with the reasoning for scenario choice |
