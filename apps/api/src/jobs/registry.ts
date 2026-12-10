@@ -48,7 +48,7 @@ export type HandlerEntry = {
 // The consumers of the worker: each phase appends the entry of its queue (an entry per queue, so no
 // queue is ever worked by a no-op). The webhook delivery of the payment simulator came in P6, the
 // delayed expiry job, the cron sweeper and the daily cleanup in P7, and the confirmation email with
-// its dead-letter handler in P8, the refund in P9.
+// its dead-letter handler in P8, and the refund with its dead-letter handler in P9.
 export const HANDLER_ENTRIES: HandlerEntry[] = [
   deliveryEntry,
   expireEntry,
