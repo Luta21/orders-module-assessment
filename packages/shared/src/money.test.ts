@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bpsFromPercentage, formatMoney, VAT_BPS } from './money.ts';
 
+// U6 of design section 13: percentages to basis points, the VAT map and money formatting.
+
 describe('VAT_BPS', () => {
   it('holds the standard rate of each delivery country in basis points', () => {
     expect(VAT_BPS).toEqual({ GB: 2000, IE: 2300 });
