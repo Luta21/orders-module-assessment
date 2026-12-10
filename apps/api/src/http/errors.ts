@@ -38,6 +38,14 @@ function isRetryableDatabaseError(err: unknown): boolean {
   return typeof err.code === 'string' && RETRYABLE_SQLSTATES.has(err.code);
 }
 
+// The text of one validation issue as it may be sent. Zod's own message for an unknown member quotes
+// the key the client sent, and a problem never echoes a request value, so that one message is
+// replaced by a fixed one. The others quote the schema (the expected type, the allowed options).
+function issueMessage(issue: { keyword: string; message?: string }): string {
+  if (issue.keyword === 'unrecognized_keys') return 'Unrecognized member';
+  return issue.message ?? 'Invalid value';
+}
+
 // Order of the mapping: our own errors; a deadlock or serialization failure (the database rolled the
 // transaction back, so the same request can succeed on a retry: 503); a Zod validation failure; any
 // other Fastify client error (malformed JSON, unsupported media type, body too large); everything
@@ -51,7 +59,7 @@ function classify(err: unknown): Classified {
   if (hasZodFastifySchemaValidationErrors(err)) {
     const errors = err.validation.map((issue) => ({
       path: issue.instancePath.split('/').filter(Boolean).join('.'),
-      message: issue.message ?? 'Invalid value',
+      message: issueMessage(issue),
     }));
     return { code: 'validation_error', extra: { errors } };
   }
