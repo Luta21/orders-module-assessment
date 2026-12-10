@@ -1,16 +1,35 @@
-import { CURRENCIES } from '@orders/shared';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { BrowserRouter } from 'react-router';
+import { AnnounceProvider } from './components/index.ts';
+import { CustomerProvider } from './customer/CustomerContext.tsx';
+import { createQueryClient } from './query.ts';
+import { AppRoutes } from './routes.tsx';
 
-// Placeholder shell for P2. It only proves the build chain: the symlinked, TypeScript-source
-// `@orders/shared` package is bundled and rendered. The real screens arrive in P11.
-export function App() {
+/** Server state, the identified customer and the live region. Tests pass their own client. */
+export function AppProviders({
+  queryClient,
+  children,
+}: {
+  queryClient: QueryClient;
+  children: ReactNode;
+}) {
   return (
-    <main>
-      <h1>Orders</h1>
-      <ul aria-label="Currencies">
-        {CURRENCIES.map((currency) => (
-          <li key={currency}>{currency}</li>
-        ))}
-      </ul>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <CustomerProvider>
+        <AnnounceProvider>{children}</AnnounceProvider>
+      </CustomerProvider>
+    </QueryClientProvider>
+  );
+}
+
+export function App() {
+  const [queryClient] = useState(() => createQueryClient());
+  return (
+    <AppProviders queryClient={queryClient}>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AppProviders>
   );
 }

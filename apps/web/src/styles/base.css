@@ -1,0 +1,503 @@
+/* Base styles for every screen (design section 11): custom properties, a mobile-first reset, the
+   layout, and the few shared parts (buttons, forms, badges, banners, the stacked-card table).
+   Each screen adds its own file in this folder (`shop.css`, `order.css`, `orders.css`) and imports
+   it from its page, so screens are built side by side without sharing a file.
+
+   Accessibility rules this file keeps (design section 11):
+   - focus is always visible: `:focus-visible` has a 3 px outline with an offset;
+   - interactive targets are at least 24 px (the buttons and inputs are 40 px or more);
+   - text contrast is at least 4.5:1 (see the pairs next to each colour);
+   - the layout reflows at 320 px with no horizontal scroll: nothing has a fixed width. */
+
+:root {
+  /* Colour. Contrast on white (#fff) or on the page background (#f6f7f9) is given in brackets. */
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-text: #1a1d23; /* 16.8:1 */
+  --color-muted: #4b5563; /* 7.5:1 */
+  --color-border: #c4c9d2;
+  --color-primary: #1d4ed8; /* 6.7:1 on white; white text on it 6.7:1 */
+  --color-primary-hover: #1e40af;
+  --color-on-primary: #ffffff;
+  --color-focus: #1d4ed8;
+  --color-link: #1d4ed8;
+
+  /* Status pairs: text on its own background, all above 7:1. */
+  --color-success-bg: #dcfce7;
+  --color-success-text: #14532d;
+  --color-warning-bg: #fef3c7;
+  --color-warning-text: #78350f;
+  --color-danger-bg: #fee2e2;
+  --color-danger-text: #7f1d1d;
+  --color-info-bg: #dbeafe;
+  --color-info-text: #1e3a8a;
+  --color-neutral-bg: #e5e7eb;
+  --color-neutral-text: #1f2937;
+
+  /* Spacing and shape. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --radius: 0.5rem;
+  --target-min: 2.5rem; /* 40 px, above the 24 px minimum */
+  --content-width: 64rem;
+
+  /* Type. */
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size: 1rem;
+  --line-height: 1.5;
+
+  /* Focus ring. */
+  --focus-ring: 3px solid var(--color-focus);
+  --focus-offset: 2px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  /* Long words (an order id, a hostile product name) wrap instead of forcing a horizontal scroll. */
+  overflow-wrap: anywhere;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  margin: 0 0 var(--space-3);
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+h3 {
+  font-size: 1.05rem;
+}
+
+p {
+  margin: 0 0 var(--space-3);
+}
+
+a {
+  color: var(--color-link);
+  text-underline-offset: 0.15em;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* ---- focus: always visible, never removed ---- */
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* ---- helpers ---- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- layout ---- */
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-3);
+  top: -4rem;
+  z-index: 10;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: var(--radius);
+}
+
+.skip-link:focus {
+  top: var(--space-3);
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.app-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.app-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.app-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.app-header nav a:hover {
+  background: var(--color-neutral-bg);
+}
+
+/* The current page is marked by `aria-current` (set by the router), not by colour alone: bold and
+   an underline as well. */
+.app-header nav a[aria-current='page'] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.app-customer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.app-customer-name {
+  font-weight: 600;
+}
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+
+main:focus {
+  outline: none; /* the skip link moves focus here; the page itself is not a control */
+}
+
+/* ---- buttons ---- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target-min);
+  min-width: var(--target-min);
+  padding: 0 var(--space-4);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  background: var(--color-neutral-bg);
+  border-color: var(--color-neutral-bg);
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.button-secondary,
+.button-quiet {
+  background: transparent;
+  color: var(--color-primary);
+}
+
+.button-secondary:hover:not(:disabled),
+.button-quiet:hover:not(:disabled) {
+  background: var(--color-info-bg);
+  border-color: var(--color-primary);
+}
+
+.button-quiet {
+  border-color: transparent;
+}
+
+.button-danger {
+  background: var(--color-danger-text);
+  border-color: var(--color-danger-text);
+}
+
+.button-danger:hover:not(:disabled) {
+  background: #5f1414;
+  border-color: #5f1414;
+}
+
+/* ---- forms ---- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.field label,
+.field legend {
+  font-weight: 600;
+}
+
+.field-hint {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.field-error {
+  color: var(--color-danger-text);
+  font-weight: 600;
+}
+
+input,
+select,
+textarea {
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  max-width: 100%;
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--color-danger-text);
+}
+
+/* ---- surfaces ---- */
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+/* ---- badges: the words carry the meaning, the colour only reinforces it ---- */
+
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-neutral {
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-text);
+}
+
+.badge-success {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.badge-warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.badge-danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.badge-info {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+/* ---- banners and states ---- */
+
+.banner {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  border: 1px solid currentColor;
+  margin-bottom: var(--space-4);
+}
+
+.banner p:last-child {
+  margin-bottom: 0;
+}
+
+.banner-danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.banner-warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.banner-info {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+
+.banner-success {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.banner-meta {
+  font-size: 0.9rem;
+}
+
+.loading,
+.empty {
+  color: var(--color-muted);
+  padding: var(--space-4) 0;
+}
+
+.money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- tables that collapse to stacked cards under 640 px ----------------------------------------
+   Pattern (used by the Orders list and the Order lines):
+
+     <table class="table-cards">
+       <thead><tr><th scope="col">Order</th><th scope="col">Total</th></tr></thead>
+       <tbody><tr><td data-label="Order">...</td><td data-label="Total">...</td></tr></tbody>
+     </table>
+
+   Wide screens: a normal table. Under 640 px: the header row is hidden visually (it stays in the
+   accessibility tree through `.visually-hidden`-style clipping), each row becomes a card, and each
+   cell shows its `data-label` before its value, so a screen reader still hears label and value. */
+
+.table-cards {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface);
+}
+
+.table-cards th,
+.table-cards td {
+  padding: var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+@media (max-width: 639px) {
+  .table-cards,
+  .table-cards tbody,
+  .table-cards tr,
+  .table-cards td {
+    display: block;
+    width: 100%;
+  }
+
+  .table-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table-cards tr {
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+  }
+
+  .table-cards td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    text-align: right;
+    border-bottom: 1px solid var(--color-neutral-bg);
+  }
+
+  .table-cards td:last-child {
+    border-bottom: 0;
+  }
+
+  .table-cards td::before {
+    content: attr(data-label);
+    flex: none;
+    font-weight: 600;
+    text-align: left;
+    color: var(--color-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
