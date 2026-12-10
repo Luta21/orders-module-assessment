@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CART_KEY, CUSTOMER_KEY, IDEMPOTENCY_KEY } from './customer/CustomerContext.tsx';
@@ -107,5 +110,33 @@ describe('keyboard focus when the page changes', () => {
 
     expect(screen.queryByRole('button', { name: 'Switch customer' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+});
+
+describe('the header and the page column', () => {
+  // jsdom does no layout, so this reads the stylesheet. On a wide screen `main` is a centred column of
+  // `--content-width` with `--space-4` padding, and the header (which keeps the full width for its
+  // background and its border) must start its content where that column's content starts, not at
+  // the window's edge, or the brand and the page below it do not share a left edge.
+  const css = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'styles', 'base.css'),
+    'utf8',
+  );
+  const declarations = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`);
+    if (start === -1) throw new Error(`base.css has no rule for ${selector}`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('keeps the page column as wide as the header measures against', () => {
+    expect(declarations('main')).toContain('max-width: var(--content-width);');
+    expect(declarations('main')).toContain('padding: var(--space-4);');
+  });
+
+  it('pads the header sideways by the gap between the window and the column, plus the same padding', () => {
+    const header = declarations('.app-header');
+    expect(header).toMatch(
+      /padding:\s*var\(--space-3\)\s+max\(\s*var\(--space-4\),\s*calc\(\(100% - var\(--content-width\)\) \/ 2 \+ var\(--space-4\)\)\s*\);/,
+    );
   });
 });
