@@ -170,9 +170,9 @@ Products worth trying: Armchair (stock 1, the last-unit race), Cable (stock 0 bu
 ### Try the whole flow
 
 1. Open the web app, type `alice@example.com`, add a Sofa and a Cable, enter the coupon `SAVE10`, and place the order. The totals come from the server (discount first, then VAT at the delivery country's rate).
-2. On the order page choose to pay. A clearly labelled **Simulated bank** panel appears with Approve and Decline. Decline leaves the order payable; Approve sends a signed webhook through the worker.
+2. On the order page choose **Pay now**. A clearly labelled **Simulated bank** panel appears with **Approve payment** and **Decline payment**. Declining leaves the order payable; approving sends a signed webhook through the worker.
 3. The order becomes `paid` and confirmed within a couple of seconds. The confirmation email is in Mailpit.
-4. Request a refund from the order page (a confirmation dialog first). The worker refunds it, restocks the lines and the order becomes `refunded`.
+4. Choose **Request refund** on the order page (a confirmation dialog comes first). The worker refunds it, restocks the lines and the order becomes `refunded`.
 5. To watch expiry, put `ORDER_EXPIRY_SECONDS=30` in `.env` before `npm run dev`, create an order, and leave it unpaid. Close the browser if you like: the worker expires it, the stock goes back, and the order page then offers no pay action.
 
 ### Operating the simulated parts
