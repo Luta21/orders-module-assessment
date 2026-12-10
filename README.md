@@ -198,6 +198,19 @@ Each decision has its alternatives and reasons in [docs/design.md](docs/design.m
 - **Prices, names, VAT rate and coupon are snapshotted on the order**, so later catalogue changes never alter a placed order or its confirmation email.
 - **Native Node type stripping, no build step** for the API and worker (erasable TypeScript only), pg-boss instead of a hand-rolled outbox, and PostgreSQL 18 constraints as the backstop for every invariant.
 
+### Technology choices
+
+| Choice                                                  | Why                                                                                                                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Node 26, native type stripping, TypeScript 6.0          | No build step to maintain. TypeScript 7 has no compiler API yet, so the type-aware linter cannot support it; the version is pinned.                                |
+| Fastify 5, Zod 4, pino                                  | Schema-first validation at every boundary with one official provider, and structured logs with a request id.                                                       |
+| PostgreSQL 18, Kysely                                   | Row locks, partial unique indexes and CHECK constraints are what the concurrency guarantees rest on. Kysely is typed SQL that keeps each guarded `UPDATE` visible. |
+| pg-boss                                                 | Queue, retry, dead-letter and cron inside the same database, with the job written in the caller's transaction (no separate broker to lose a job between).          |
+| nodemailer, Mailpit                                     | Real SMTP locally, an inbox to look at, and a way to make sends fail on demand.                                                                                    |
+| React 19, Vite, React Router, TanStack Query, plain CSS | A light toolchain for three screens, polling and caching of server state without hand-written effects, and no UI framework to defend.                              |
+| Vitest, Testcontainers                                  | Concurrency and crash recovery are proven against a real PostgreSQL, not mocks.                                                                                    |
+| npm workspaces (`api`, `web`, `shared`)                 | One repository, with the Zod schemas and error codes shared between the API and the browser.                                                                       |
+
 ## Business assumptions
 
 The brief leaves gaps; these are the calls made (the full list, with reasons, is section 16 of [docs/design.md](docs/design.md)).
