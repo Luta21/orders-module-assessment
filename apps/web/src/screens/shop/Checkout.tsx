@@ -7,7 +7,7 @@ import { ApiError, apiGet, apiPost } from '../../api/client.ts';
 import { Empty, ErrorBanner, Loading, Money, useAnnounce } from '../../components/index.ts';
 import { useCustomer, type StoredCustomer } from '../../customer/CustomerContext.tsx';
 import { queryKeys } from '../../query.ts';
-import { cartFingerprint, quantityOf, quoteRequestFor, reconcileCart } from './cart.ts';
+import { cartFingerprint, quantityOf, quoteRequestFor } from './cart.ts';
 import { CartPanel, type CartLineView, type CouponFeedback } from './CartPanel.tsx';
 import { acquireKey, keepsKeyAfter, releaseKey } from './idempotency.ts';
 import { ProductList } from './ProductList.tsx';
@@ -43,10 +43,8 @@ export function Checkout({ customer }: { customer: StoredCustomer }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const announce = useAnnounce();
-  const { cart, setCart, setQuantity, setCoupon, reset } = useCart();
+  const { cart, setQuantity, setCoupon } = useCart();
 
-  const [reconciled, setReconciled] = useState(false);
-  const [cartAdjusted, setCartAdjusted] = useState(false);
   const [shortages, setShortages] = useState<Record<string, Shortage>>({});
   const [priceChanged, setPriceChanged] = useState(false);
   const [couponRefused, setCouponRefused] = useState<CouponRejection | null>(null);
@@ -74,20 +72,9 @@ export function Checkout({ customer }: { customer: StoredCustomer }) {
     [products],
   );
 
-  // A cart that was stored earlier is checked once against the catalogue before it is priced.
-  useEffect(() => {
-    if (reconciled || catalogue.data === undefined) return;
-    const result = reconcileCart(cart, catalogue.data);
-    if (result.changed) {
-      setCart(result.cart);
-      setCartAdjusted(true);
-    }
-    setReconciled(true);
-  }, [reconciled, catalogue.data, cart, setCart]);
-
   const request = useMemo(
-    () => (reconciled && cart.lines.length > 0 ? quoteRequestFor(customer.email, cart) : null),
-    [reconciled, cart, customer.email],
+    () => (cart.lines.length > 0 ? quoteRequestFor(customer.email, cart) : null),
+    [cart, customer.email],
   );
   const { state: quote, refresh, adopt } = useQuote(request);
 
@@ -148,7 +135,7 @@ export function Checkout({ customer }: { customer: StoredCustomer }) {
       );
       releaseKey();
       if (!mountedRef.current) return;
-      reset();
+      // The page goes away with the navigation, and the cart in its memory with it.
       void navigate(`/orders/${order.id}`);
     } catch (error) {
       // Only a 4xx is a definite refusal; after a network error, a timeout or a 5xx the key stays,
@@ -296,12 +283,6 @@ export function Checkout({ customer }: { customer: StoredCustomer }) {
       <section aria-labelledby="catalogue-heading" className="shop-catalogue">
         <h2 id="catalogue-heading">Products</h2>
         <p className="shop-note">Prices are in {customer.currency} and exclude VAT.</p>
-        {cartAdjusted ? (
-          <p className="banner banner-info">
-            Your saved cart was updated because some products are no longer available in that
-            quantity.
-          </p>
-        ) : null}
         {catalogueView}
       </section>
       <CartPanel

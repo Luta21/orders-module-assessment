@@ -5,8 +5,12 @@ import {
   QuoteResponse,
   type CouponRejection,
 } from '@orders/shared';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { AppProviders } from '../../App.tsx';
+import { createQueryClient } from '../../query.ts';
+import { AppRoutes } from '../../routes.tsx';
 import {
   alice,
   mockApi,
@@ -15,14 +19,7 @@ import {
   type MockCall,
   type MockReply,
 } from '../../test/render.tsx';
-import {
-  cartFingerprint,
-  emptyCart,
-  loadCart,
-  reconcileCart,
-  withQuantity,
-  type Cart,
-} from './cart.ts';
+import { cartFingerprint, emptyCart, withQuantity, type Cart } from './cart.ts';
 
 // W1 (design section 13): the Shop shows server-quoted totals and coupon errors, maps each error
 // code as in design section 11, and follows the idempotency key rule. The fake server answers with
@@ -206,17 +203,27 @@ describe('identification', () => {
     expect(localStorage.getItem('orders.customer')).toBeNull();
   });
 
-  it('switching customer clears the cart and the identification', async () => {
-    shop();
-    const { user } = await open();
-    await add(user, 'Oak Sofa');
-    expect(localStorage.getItem('orders.cart')).not.toBeNull();
+  it('switching customer clears the identification, the cart and the idempotency key', async () => {
+    shop({
+      'POST /api/orders': () => problem('service_unavailable'),
+      'POST /api/customers/lookup': () => ({ body: CUSTOMER }),
+    });
+    const { user } = await openWithPricedCart();
+    await user.click(placeButton());
+    await screen.findByText(/busy right now/i);
+    expect(sessionStorage.getItem('orders.idem')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Switch customer' }));
 
     expect(await screen.findByRole('heading', { name: 'Who is ordering?' })).toBeTruthy();
-    expect(localStorage.getItem('orders.cart')).toBeNull();
     expect(localStorage.getItem('orders.customer')).toBeNull();
+    expect(sessionStorage.getItem('orders.idem')).toBeNull();
+
+    // The next customer starts with an empty cart.
+    await user.type(screen.getByLabelText('Email address'), 'alice@example.com');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: 'Oak Sofa' });
+    expect(within(cartPanel()).getByText(/your cart is empty/i)).toBeTruthy();
   });
 });
 
@@ -268,10 +275,6 @@ describe('catalogue and cart', () => {
       screen.getByRole<HTMLButtonElement>('button', { name: 'Increase quantity of Oak Sofa' })
         .disabled,
     ).toBe(true);
-    expect(JSON.parse(localStorage.getItem('orders.cart') ?? 'null')).toEqual({
-      lines: [{ productId: 'prod_sofa', quantity: 5 }],
-      coupon: '',
-    });
   });
 
   it('shows a product name as text, never as markup', async () => {
@@ -496,7 +499,7 @@ describe('the coupon', () => {
 });
 
 describe('placing the order', () => {
-  it('sends the quoted total with a key, then goes to the order and empties the cart', async () => {
+  it('sends the quoted total with a key, then goes to the order and forgets the key', async () => {
     const api = shop({ 'POST /api/orders': () => CREATED });
     const { user } = await openWithPricedCart();
 
@@ -512,7 +515,6 @@ describe('placing the order', () => {
       expectedTotalMinor: 99999,
     });
     expect(call?.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/);
-    expect(localStorage.getItem('orders.cart')).toBeNull();
     expect(sessionStorage.getItem('orders.idem')).toBeNull();
   });
 
@@ -828,52 +830,55 @@ describe('placing the order', () => {
   });
 });
 
-describe('the stored cart', () => {
-  it('reads nothing from a value that is not a cart', () => {
-    for (const raw of ['not json', 'null', '[]', '{"lines":"x"}', '42']) {
-      localStorage.setItem('orders.cart', raw);
-      expect(loadCart()).toEqual(emptyCart);
-    }
-  });
-
-  it('keeps the good lines of a stored cart and drops the rest', () => {
-    localStorage.setItem(
-      'orders.cart',
-      JSON.stringify({
-        lines: [
-          { productId: 'prod_a', quantity: 2 },
-          { productId: 'prod_a', quantity: 3 },
-          { productId: 'prod_b', quantity: 0 },
-          { productId: 'prod_c', quantity: 1.5 },
-          { productId: '', quantity: 1 },
-          { productId: 'prod_d', quantity: 100 },
-          'x',
-        ],
-        coupon: 'SAVE10',
-      }),
+describe('the cart lives in memory only', () => {
+  /** What a reload does to the app: the page is gone, the browser storage stays. */
+  function reload(view: { unmount: () => void }) {
+    view.unmount();
+    return render(
+      <AppProviders queryClient={createQueryClient({ retryDelayMs: 0 })}>
+        <MemoryRouter initialEntries={['/']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
     );
-    expect(loadCart()).toEqual({ lines: [{ productId: 'prod_a', quantity: 2 }], coupon: 'SAVE10' });
+  }
+
+  it('writes nothing under orders.cart, and a reload starts with an empty cart', async () => {
+    shop();
+    const view = await open();
+    await add(view.user, 'Oak Sofa', 2);
+    await view.user.type(screen.getByLabelText('Coupon code'), 'SAVE10');
+    await within(cartPanel()).findByText('£999.99');
+    expect(within(cartPanel()).getByText('Oak Sofa')).toBeTruthy();
+
+    // Only the identification is stored, in localStorage; the cart is stored nowhere.
+    expect(localStorage.getItem('orders.cart')).toBeNull();
+    expect(sessionStorage.getItem('orders.cart')).toBeNull();
+    expect(localStorage.length).toBe(1);
+    expect(localStorage.key(0)).toBe('orders.customer');
+    expect(sessionStorage.length).toBe(0);
+
+    reload(view);
+
+    // Still identified, with nothing in the cart.
+    await screen.findByRole('heading', { name: 'Oak Sofa' });
+    expect(within(cartPanel()).getByText(/your cart is empty/i)).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Quantity of Oak Sofa' }).textContent).toContain('0');
+    expect(screen.getByLabelText<HTMLInputElement>('Coupon code').value).toBe('');
+    expect(placeButton().disabled).toBe(true);
+    expect(localStorage.getItem('orders.cart')).toBeNull();
   });
 
-  it('brings a stored cart in line with the catalogue', () => {
-    const cart: Cart = {
-      lines: [
-        { productId: 'prod_sofa', quantity: 9 },
-        { productId: 'prod_lamp', quantity: 1 },
-        { productId: 'prod_gone', quantity: 1 },
-        { productId: 'prod_cable', quantity: 2 },
-      ],
-      coupon: 'SAVE10',
-    };
-    const result = reconcileCart(cart, PRODUCTS);
-    expect(result.changed).toBe(true);
-    expect(result.cart).toEqual({
-      lines: [
-        { productId: 'prod_sofa', quantity: 5 },
-        { productId: 'prod_cable', quantity: 2 },
-      ],
-      coupon: 'SAVE10',
-    });
-    expect(reconcileCart(result.cart, PRODUCTS)).toEqual({ cart: result.cart, changed: false });
+  it('keeps only the idempotency key in sessionStorage after a failed order', async () => {
+    shop({ 'POST /api/orders': () => problem('service_unavailable') });
+    const { user } = await openWithPricedCart();
+
+    await user.click(placeButton());
+    await screen.findByText(/busy right now/i);
+
+    // The key carries the cart's fingerprint, not the cart; the cart itself is stored nowhere.
+    expect(sessionStorage.length).toBe(1);
+    expect(sessionStorage.key(0)).toBe('orders.idem');
+    expect(localStorage.getItem('orders.cart')).toBeNull();
   });
 });
