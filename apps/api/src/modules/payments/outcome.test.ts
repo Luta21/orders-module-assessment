@@ -239,3 +239,65 @@ describe('a signed body that is not an event', () => {
     expect((error as AppError).message).not.toContain('SECRET-VALUE-9');
   });
 });
+
+describe('a body that could not be parsed, so the route passes none (security review, finding 4)', () => {
+  const garbage = Buffer.from('{"id": ');
+
+  it('is a 401 when it is not signed: nothing is said about the body', async () => {
+    const { log, entries } = captureLog();
+    const error = await failureOf(
+      handleWebhook(deps(log), {
+        rawBody: garbage,
+        signature: undefined,
+        body: undefined,
+      }),
+    );
+    expect((error as AppError).code).toBe('invalid_signature');
+    expect((error as AppError).extra).toBeUndefined();
+    expect(entries().filter((entry) => entry.level === 40)).toEqual([
+      expect.objectContaining({ reason: 'malformed' }),
+    ]);
+  });
+
+  it('is a 401 when the signature is wrong, whatever the bytes are', async () => {
+    const { log } = captureLog();
+    const error = await failureOf(
+      handleWebhook(deps(log), {
+        rawBody: garbage,
+        signature: signPayload('another-secret-0000000000000000000', garbage.toString(), nowUnix()),
+        body: undefined,
+      }),
+    );
+    expect((error as AppError).code).toBe('invalid_signature');
+  });
+
+  it('is a 400 validation_error when it is signed: it is not an event, and no value is named', async () => {
+    const { log } = captureLog();
+    const error = await failureOf(
+      handleWebhook(deps(log), {
+        rawBody: garbage,
+        signature: signPayload(SECRET, garbage.toString(), nowUnix()),
+        body: undefined,
+      }),
+    );
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe('validation_error');
+    expect((error as AppError).detail).toBeUndefined();
+    expect(JSON.stringify((error as AppError).extra)).not.toContain('"id"');
+  });
+});
+
+describe('a signed event with a member nobody defined (security review, finding 5)', () => {
+  it('says "Unrecognized member" and never repeats the key that was sent', async () => {
+    const { log, lines } = captureLog();
+    const body = validEvent({ 'zz<b>top-secret-key': 1 });
+    const error = await failureOf(handleWebhook(deps(log), { ...signed(body), body }));
+    const problem = error as AppError;
+    expect(problem.code).toBe('validation_error');
+    const errors = (problem.extra?.errors ?? []) as { path: string; message: string }[];
+    expect(errors).toEqual([{ path: '', message: 'Unrecognized member' }]);
+    expect(JSON.stringify(problem.extra)).not.toContain('top-secret-key');
+    expect(problem.message).not.toContain('top-secret-key');
+    expect(lines.join('\n')).not.toContain('top-secret-key');
+  });
+});

@@ -3,7 +3,7 @@ import { sql, type Kysely, type Transaction } from 'kysely';
 import type { PgBoss } from 'pg-boss';
 import type { Config } from '../../config/index.ts';
 import type { AttemptRow, Database, OrderRow } from '../../db/types.ts';
-import { AppError } from '../../http/errors.ts';
+import { AppError, issueMessage } from '../../http/errors.ts';
 import { enqueue } from '../../jobs/enqueue.ts';
 import type { Logger } from '../../jobs/registry.ts';
 import { lockOrder, readTime } from '../orders/lock.ts';
@@ -57,7 +57,13 @@ type Outcome = {
 //     is a 5xx and the sender's retry is handled as the first delivery.
 export async function handleWebhook(
   deps: OutcomeDeps,
-  input: { rawBody: Buffer; signature: string | undefined; body: unknown },
+  input: {
+    rawBody: Buffer;
+    signature: string | undefined;
+    // `undefined` when the body could not be parsed (the route does not refuse it, so that it is
+    // judged here, after the signature, like any other body: it is not an event, 400).
+    body: unknown;
+  },
 ): Promise<{ result: WebhookResult }> {
   const { db, boss, config, log } = deps;
 
@@ -91,7 +97,8 @@ export async function handleWebhook(
     throw new AppError('validation_error', undefined, {
       errors: parsed.error.issues.map((issue) => ({
         path: issue.path.join('.'),
-        message: issue.message,
+        // The fixed text for an unknown member: Zod's own quotes the key that was sent.
+        message: issueMessage({ keyword: issue.code, message: issue.message }),
       })),
     });
   }

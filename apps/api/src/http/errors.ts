@@ -41,7 +41,7 @@ function isRetryableDatabaseError(err: unknown): boolean {
 // The text of one validation issue as it may be sent. Zod's own message for an unknown member quotes
 // the key the client sent, and a problem never echoes a request value, so that one message is
 // replaced by a fixed one. The others quote the schema (the expected type, the allowed options).
-function issueMessage(issue: { keyword: string; message?: string }): string {
+export function issueMessage(issue: { keyword: string; message?: string }): string {
   if (issue.keyword === 'unrecognized_keys') return 'Unrecognized member';
   return issue.message ?? 'Invalid value';
 }

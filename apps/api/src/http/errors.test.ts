@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AppError, toProblem } from './errors.ts';
+import { AppError, issueMessage, toProblem } from './errors.ts';
 
 describe('AppError', () => {
   it('carries a catalogue code, optional detail and extras', () => {
@@ -146,5 +146,20 @@ describe('toProblem: database errors', () => {
 
   it('does not treat a non-string code as a SQLSTATE', () => {
     expect(toProblem(Object.assign(new Error('x'), { code: 40001 }), 'r1').status).toBe(500);
+  });
+});
+
+describe('issueMessage', () => {
+  it('replaces the message of an unknown member, which quotes the key that was sent', () => {
+    expect(
+      issueMessage({ keyword: 'unrecognized_keys', message: 'Unrecognized key: "zz<b>top"' }),
+    ).toBe('Unrecognized member');
+  });
+
+  it('keeps the message of every other issue, and has a fallback for a missing one', () => {
+    expect(
+      issueMessage({ keyword: 'invalid_type', message: 'Invalid input: expected string' }),
+    ).toBe('Invalid input: expected string');
+    expect(issueMessage({ keyword: 'custom' })).toBe('Invalid value');
   });
 });

@@ -36,6 +36,16 @@ function makeApp() {
       );
   });
 
+  // The same scope, with no body schema: what the webhook route is. The parser must not refuse a
+  // body it cannot parse, because the handler has to verify a signature first.
+  app.register(async (scope) => {
+    await scope.register(rawBodyPlugin);
+    scope.post('/api/test/raw-no-schema', async (request) => ({
+      body: request.body ?? null,
+      rawBase64: request.rawBody?.toString('base64') ?? null,
+    }));
+  });
+
   // A sibling route outside that scope: no raw bytes.
   app
     .withTypeProvider<ZodTypeProvider>()
@@ -136,5 +146,65 @@ describe('rawBodyPlugin (FA-1)', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ hasRawBody: false, parsed: { a: 'x' } });
+  });
+});
+
+describe('rawBodyPlugin: a body it cannot parse is left to the handler (security review, finding 4)', () => {
+  const post = (
+    app: ReturnType<typeof makeApp>,
+    contentType: string | undefined,
+    payload: string,
+  ) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/test/raw-no-schema',
+      headers: contentType === undefined ? {} : { 'content-type': contentType },
+      payload,
+    });
+
+  it.each([
+    ['invalid JSON', 'application/json', '{"a": '],
+    ['an empty JSON body', 'application/json', ''],
+    ['a prototype-poisoning key', 'application/json', '{"a":"x","__proto__":{"admin":true}}'],
+    ['a content type with no parser', 'application/xml', '<a>x</a>'],
+    ['form data', 'application/x-www-form-urlencoded', 'a=x'],
+  ])(
+    'does not answer for %s: the handler runs, with the bytes and no body',
+    async (_name, type, payload) => {
+      const app = makeApp();
+      const response = await post(app, type, payload);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        body: null,
+        rawBase64: Buffer.from(payload, 'utf8').toString('base64'),
+      });
+    },
+  );
+
+  it('still hands over the parsed body when it parses', async () => {
+    const app = makeApp();
+    const response = await post(app, 'application/json', '{"a":"x"}');
+    expect(response.json()).toEqual({
+      body: { a: 'x' },
+      rawBase64: Buffer.from('{"a":"x"}').toString('base64'),
+    });
+  });
+
+  it('keeps a route with a body schema safe: an unparseable body is still 400 validation_error', async () => {
+    const app = makeApp();
+    for (const [type, payload] of [
+      ['application/json', '{"a": '],
+      ['application/xml', '<a>x</a>'],
+    ] as const) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/test/raw',
+        headers: { 'content-type': type },
+        payload,
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().code).toBe('validation_error');
+      expect(response.body).not.toContain('<a>');
+    }
   });
 });
