@@ -2,9 +2,9 @@
 
 **Status:** v1 (2026-12-08), independently reviewed (requirements coverage, implementation readiness, use cases, domain model, code-level contracts) and approved by the user on 2026-12-08. The user has confirmed the quality-bar reading (depth, not breadth) and calls C1, C2, C3, C7 and C12 (Section 16). The code was built phase by phase against this document; every point the build settled is written back into it at the phase gate (the decision log is in `AGENTS.md`).
 
-**Requirements contract:** `docs/spec.md` holds the brief's non-negotiables as stable IDs (T, G, P, AR, M, X, DR, R, DL, AI, S). This design must satisfy every one; Section 15 maps each ID to a mechanism and a test. If they disagree, this design is wrong.
+**Requirements contract:** the brief's non-negotiables are held as stable IDs in a working file, `docs/spec.md`, that is not part of the repository (it quotes the brief verbatim). The ID prefixes are: T technology choices, G general guidelines, P proportionality (what is not expected), AR architecture and infrastructure, M the module's boundary, X what is out of scope, DR rules implied by the data structures, R business requirements, DL deliverables, AI use of AI tools, S what the brief says it evaluates. Section 15 states every requirement in short beside its ID, so this document does not need the file. This design must satisfy every one; Section 15 maps each ID to a mechanism and a test. If they disagree, this design is wrong.
 
-**Evidence docs (reference only; this document stands on its own):** `docs/analysis.md` (requirements analysis), `docs/stack-research.md` (technology research with sources). Progress and scope control live in `AGENTS.md`.
+**Evidence docs (not in the repository; this document stands on its own):** a requirements analysis and the technology research with its sources were kept as working notes; their conclusions are in Sections 3, 4, 7 and 16. Progress and scope control live in `AGENTS.md`.
 
 ## 1. Intent
 
