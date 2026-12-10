@@ -280,7 +280,7 @@ JSON over HTTP. Every route is served under `/api` (the Vite dev server proxies 
 
 ## 11. Frontend
 
-Vite SPA. React Router 8 (declarative, package `react-router`). TanStack Query for server state; money formatted only with `Intl.NumberFormat` using a fixed locale per currency (`en-GB` for GBP, `en-IE` for EUR); the UI never computes VAT or totals. Plain controlled forms validated with the shared Zod schemas (UX only; the server is authoritative). One plain CSS file: custom properties, mobile-first, tables collapse to stacked cards, native `<dialog>` for the refund confirmation. No component library.
+Vite SPA. React Router 8 (declarative, package `react-router`). TanStack Query for server state; money formatted only with `Intl.NumberFormat` using a fixed locale per currency (`en-GB` for GBP, `en-IE` for EUR); the UI never computes VAT or totals. Plain controlled forms validated with the shared Zod schemas (UX only; the server is authoritative). Plain CSS only, no framework: a base file with the custom properties and one file per screen (so screens are built side by side without sharing a file), mobile-first, tables collapse to stacked cards, native `<dialog>` for the refund confirmation. No component library.
 
 | Screen | Content and behaviour |
 |---|---|
