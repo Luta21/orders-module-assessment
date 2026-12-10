@@ -297,9 +297,15 @@ export const OrderListQuery = z.strictObject({
   customerId: TextId.optional(),
   paymentStatus: PaymentStatus.optional(),
   orderStatus: OrderStatus.optional(),
+  // Digits only, then the range of `order_number` (an int4, from 1): ten digits can spell a number the
+  // database cannot cast, and that must be a 400 here, never a 500 there. The message is fixed so the
+  // rejected value is never repeated.
   cursor: z
     .string()
     .regex(/^\d{1,10}$/)
+    .refine((digits) => Number(digits) >= 1 && Number(digits) <= 2_147_483_647, {
+      message: 'Must be an order number from 1 to 2147483647',
+    })
     .optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

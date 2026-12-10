@@ -34,6 +34,10 @@ const PROBLEM_CONTENT_TYPE = 'application/problem+json; charset=utf-8';
 
 function sendProblem(request: FastifyRequest, reply: FastifyReply, err: unknown): FastifyReply {
   const { status, body } = toProblem(err, request.id);
+  // The `onRequest` hook sets it for every request that reaches a route; an error Fastify answers
+  // before routing (a path that is too long, a bad percent-encoding) skips the hooks, so it is set
+  // here too. Setting the same value twice changes nothing.
+  reply.header('x-request-id', request.id);
   if (status >= 500) {
     request.log.error({ err, errorCode: body.code }, 'request failed');
   } else {
@@ -51,6 +55,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     // Ids are made here, never taken from the caller, so a log search by id cannot be forged.
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    // Errors Fastify answers itself before a route is chosen (a path segment over the length limit,
+    // a bad percent-encoding) would otherwise be plain JSON that echoes the path.
+    frameworkErrors: (err, request, reply) => {
+      void sendProblem(request, reply, err);
+    },
   });
 
   app.setValidatorCompiler(validatorCompiler);
