@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Fragment, type ComponentType } from 'react';
-import { Link, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router';
+import { Fragment, useEffect, useRef, type ComponentType } from 'react';
+import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { StatusRegion } from './components/index.ts';
 import { useCustomer } from './customer/CustomerContext.tsx';
 
@@ -43,10 +43,25 @@ function Layout() {
   const { customer, clear } = useCustomer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const main = useRef<HTMLElement>(null);
+
+  // A new page replaces what the customer was looking at, and the control they used may be gone
+  // (Place order, a row's link, the bank panel), which would leave focus on the document. So focus
+  // moves to the main region, where the page begins. Not on the first render: a keyboard user who
+  // has just opened the site starts at the skip link, as the browser puts them.
+  const { pathname } = useLocation();
+  const shownPath = useRef(pathname);
+  useEffect(() => {
+    if (shownPath.current === pathname) return;
+    shownPath.current = pathname;
+    main.current?.focus();
+  }, [pathname]);
 
   function switchCustomer() {
     queryClient.clear();
     clear();
+    // The button is about to go. On the shop the address does not change, so say where focus goes.
+    main.current?.focus();
     void navigate('/');
   }
 
@@ -74,7 +89,7 @@ function Layout() {
           </div>
         ) : null}
       </header>
-      <main id="main" tabIndex={-1}>
+      <main id="main" ref={main} tabIndex={-1}>
         {/* A new customer (or none) remounts the screen, so nothing of the last one survives. */}
         <Fragment key={customer?.id ?? 'anonymous'}>
           <Outlet />

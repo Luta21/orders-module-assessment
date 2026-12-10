@@ -85,3 +85,27 @@ describe('the customer in the header', () => {
     expect(screen.getByRole('link', { name: 'Shop' }).getAttribute('aria-current')).toBe('page');
   });
 });
+
+describe('keyboard focus when the page changes', () => {
+  it('leaves focus alone on the first render, so the skip link is still the first stop', () => {
+    renderApp('/');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('moves focus to the main region when a link opens another page', async () => {
+    const { user } = renderApp('/');
+    await user.click(screen.getByRole('link', { name: 'Orders' }));
+
+    expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('aria-current')).toBe('page');
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+
+  it('moves focus to the main region when Switch customer removes the button that had it', async () => {
+    // The shop is already the page, so the address does not change: only the button goes away.
+    const { user } = renderApp('/', { customer: alice });
+    await user.click(screen.getByRole('button', { name: 'Switch customer' }));
+
+    expect(screen.queryByRole('button', { name: 'Switch customer' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+});

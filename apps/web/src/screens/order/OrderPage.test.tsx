@@ -1,5 +1,5 @@
 import { EVENT_LABELS } from '@orders/shared';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { mockApi, problem, renderApp, type MockCall } from '../../test/render.tsx';
 import {
@@ -306,6 +306,105 @@ describe('paying through the simulated bank', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('can no longer be paid');
     expect(await screen.findByText('Expired')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pay now' })).toBeNull();
+  });
+});
+
+describe('keyboard focus while paying', () => {
+  const reference = attempt().providerReference;
+  const decisionUrl = `POST /api/simulator/payments/${reference}/decision`;
+  const paymentHeading = () => screen.getByRole('heading', { level: 2, name: 'Payment' });
+  const bankHeading = () => screen.getByRole('heading', { name: 'Simulated bank' });
+
+  it('does not take focus when an order with an open attempt is shown', async () => {
+    mockApi({
+      [orderUrl]: () => ({ body: makeOrder({ availableActions: ['pay'], attempts: [attempt()] }) }),
+    });
+    renderApp(route);
+
+    await screen.findByRole('heading', { name: 'Simulated bank' });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('moves focus to the bank panel when Pay now has replaced itself with it', async () => {
+    let order = makeOrder({ availableActions: ['pay'] });
+    mockApi({
+      [orderUrl]: () => ({ body: order }),
+      [attemptsUrl]: () => {
+        order = makeOrder({ availableActions: ['pay'], attempts: [attempt()] });
+        return { status: 201, body: { attempt: attempt(), serverNow: T0_ISO } };
+      },
+    });
+    const { user } = renderApp(route);
+
+    await user.click(await screen.findByRole('button', { name: 'Pay now' }));
+    await screen.findByRole('heading', { name: 'Simulated bank' });
+
+    expect(screen.queryByRole('button', { name: 'Pay now' })).toBeNull();
+    expect(document.activeElement).toBe(bankHeading());
+  });
+
+  it('moves focus to the Payment heading once the bank has the answer, while the buttons are off', async () => {
+    mockApi({
+      [orderUrl]: () => ({ body: makeOrder({ availableActions: ['pay'], attempts: [attempt()] }) }),
+      [decisionUrl]: () => ({
+        status: 202,
+        body: { providerReference: reference, decision: 'approve', decidedAt: T0_ISO },
+      }),
+    });
+    const { user } = renderApp(route);
+
+    await user.click(await screen.findByRole('button', { name: 'Approve payment' }));
+    await screen.findByText(/Approval sent/);
+
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Approve payment' }).disabled,
+    ).toBe(true);
+    expect(document.activeElement).toBe(paymentHeading());
+  });
+
+  it('keeps focus on the Payment heading when the closed attempt takes the bank panel away', async () => {
+    let order = makeOrder({ availableActions: ['pay'], attempts: [attempt()] });
+    mockApi({
+      [orderUrl]: () => ({ body: order }),
+      [decisionUrl]: () => {
+        order = makeOrder({
+          availableActions: ['pay'],
+          attempts: [attempt({ status: 'cancelled' })],
+        });
+        return problem('attempt_closed');
+      },
+    });
+    const { user } = renderApp(route);
+
+    await user.click(await screen.findByRole('button', { name: 'Decline payment' }));
+    await screen.findByRole('button', { name: 'Pay now' });
+
+    expect(screen.queryByRole('heading', { name: 'Simulated bank' })).toBeNull();
+    expect(document.activeElement).toBe(paymentHeading());
+  });
+
+  it('moves focus to the Payment heading when the payment could not be started', async () => {
+    let order = makeOrder({ availableActions: ['pay'] });
+    mockApi({
+      [orderUrl]: () => ({ body: order }),
+      [attemptsUrl]: () => {
+        order = makeOrder({
+          paymentStatus: 'expired',
+          orderStatus: 'cancelled',
+          availableActions: [],
+        });
+        return problem('payment_not_allowed', 409, { paymentStatus: 'expired' });
+      },
+    });
+    const { user } = renderApp(route);
+
+    await user.click(await screen.findByRole('button', { name: 'Pay now' }));
+    await screen.findByRole('alert');
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Pay now' })).toBeNull();
+    });
+
+    expect(document.activeElement).toBe(paymentHeading());
   });
 });
 

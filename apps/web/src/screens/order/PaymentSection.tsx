@@ -4,7 +4,7 @@ import {
   type OrderDetailDto,
   type SimulatorDecision,
 } from '@orders/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiPost } from '../../api/client.ts';
 import { Badge, Empty, ErrorBanner, Money, useAnnounce } from '../../components/index.ts';
 import { formatCountdown, formatTime } from './format.ts';
@@ -34,6 +34,12 @@ export function PaymentSection({
   // A failure of the bank's answer is kept here, not in the bank panel: a closed attempt makes the
   // panel disappear on the refetch, and the customer should still read why.
   const [bankError, setBankError] = useState<unknown>(null);
+  // Focus follows the customer's action: the control they used is replaced or switched off by the
+  // answer, and focus would otherwise fall back to the document. `heading` is the stable place to
+  // return to (it is there whatever the answer was); `bankWanted` asks the bank panel to take focus
+  // when it appears after Pay now.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [bankWanted, setBankWanted] = useState(false);
   const pending = order.paymentStatus === 'pending';
   const canPay = order.availableActions.includes('pay') && remainingMs > 0;
   const openAttempt = order.attempts.find((attempt) => attempt.status === 'initiated');
@@ -49,15 +55,20 @@ export function PaymentSection({
     } catch (error) {
       // The order can no longer be paid: the server's answer is the truth, so look again.
       if (error instanceof ApiError && error.code === 'payment_not_allowed') onChanged();
+      heading.current?.focus();
       throw error;
     }
     announce('Payment started. The simulated bank is waiting for your answer.');
+    // The bank panel arrives with the next answer and takes focus then; "Pay now" goes with it.
+    setBankWanted(true);
     onChanged();
   });
 
   return (
     <section aria-labelledby="order-payment-title" className="card">
-      <h2 id="order-payment-title">Payment</h2>
+      <h2 id="order-payment-title" ref={heading} tabIndex={-1}>
+        Payment
+      </h2>
 
       {pending ? (
         remainingMs > 0 ? (
@@ -76,6 +87,13 @@ export function PaymentSection({
           attempt={openAttempt}
           onChanged={onChanged}
           onFailure={setBankError}
+          takeFocus={bankWanted}
+          onFocusTaken={() => {
+            setBankWanted(false);
+          }}
+          onAnswered={() => {
+            heading.current?.focus();
+          }}
         />
       ) : null}
 
@@ -132,20 +150,42 @@ function BankPanel({
   attempt,
   onChanged,
   onFailure,
+  takeFocus,
+  onFocusTaken,
+  onAnswered,
 }: {
   order: OrderDetailDto;
   attempt: Attempt;
   onChanged: () => void;
   /** Called with the error of a failed answer, and with null when one went through. */
   onFailure: (error: unknown) => void;
+  /** The customer has just started this payment: take focus when the panel appears. */
+  takeFocus: boolean;
+  onFocusTaken: () => void;
+  /** The bank's answer to a click is in (whatever it was): the buttons may be off or gone. */
+  onAnswered: () => void;
 }) {
   const announce = useAnnounce();
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    title.current?.focus();
+    onFocusTaken();
+  }, [takeFocus, onFocusTaken]);
   const [decided, setDecided] = useState<{ reference: string; decision: SimulatorDecision } | null>(
     null,
   );
   const [simulatorOff, setSimulatorOff] = useState(false);
 
   const decide = useAsyncAction(async (decision: SimulatorDecision) => {
+    try {
+      await answer(decision);
+    } finally {
+      onAnswered();
+    }
+  });
+
+  async function answer(decision: SimulatorDecision) {
     try {
       await apiPost(
         `/api/simulator/payments/${encodeURIComponent(attempt.providerReference)}/decision`,
@@ -174,13 +214,15 @@ function BankPanel({
         : 'Payment declined. Waiting for the bank to confirm.',
     );
     onChanged();
-  });
+  }
 
   const answered = decided?.reference === attempt.providerReference ? decided.decision : null;
 
   return (
     <section aria-labelledby="order-bank-title" className="order-bank">
-      <h3 id="order-bank-title">Simulated bank</h3>
+      <h3 id="order-bank-title" ref={title} tabIndex={-1}>
+        Simulated bank
+      </h3>
       <p>
         This is a simulated payment provider for the demonstration: no real money moves. Choose how
         the bank answers a payment of{' '}
