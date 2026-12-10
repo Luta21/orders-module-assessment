@@ -27,7 +27,7 @@ const OrderIdParams = z.object({ id: z.uuid() });
 // The key is read here, after Fastify has validated the body, so a request that is wrong in both
 // ways reports the body. A key that is absent is its own error; one that is present and not a UUID is
 // a validation error. It is lower-cased so one key written in two cases is one key.
-function idempotencyKeyOf(header: string | string[] | undefined): string {
+export function idempotencyKeyOf(header: string | string[] | undefined): string {
   if (header === undefined) throw new AppError('idempotency_key_required');
   const parsed = IdempotencyKey.safeParse(header);
   if (!parsed.success) {

@@ -14,6 +14,7 @@ import { createProducerBoss, ensureQueues, installBossSchema } from '../../src/j
 import { enqueue } from '../../src/jobs/enqueue.ts';
 import { sendConfirmationEmail } from '../../src/jobs/handlers/emailConfirmation.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { resetDb } from '../support/db.ts';
 import { TEST_WEBHOOK_SECRET } from '../support/env.ts';
 import {
@@ -305,6 +306,7 @@ describe('I16: a worker killed with an email job in flight', () => {
       config,
       log: pino({ level: 'silent' }),
       email: sender,
+      refund: new ScriptedRefundProvider(),
     };
     await sql`
       create function refuse_sent_write() returns trigger language plpgsql as $$

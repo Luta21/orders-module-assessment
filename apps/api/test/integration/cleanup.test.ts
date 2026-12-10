@@ -14,6 +14,7 @@ import {
 } from '../../src/jobs/handlers/cleanup.ts';
 import { HANDLER_ENTRIES } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { closeTestDb, resetDb, testDb } from '../support/db.ts';
 import { testConfig } from '../support/env.ts';
 import {
@@ -275,7 +276,13 @@ describe('the maintenance.cleanup entry', () => {
     const { log, entries } = captureLog();
 
     await expect(
-      cleanupEntry.handle([job()], { db, config, log, email: new FakeEmailSender() }),
+      cleanupEntry.handle([job()], {
+        db,
+        config,
+        log,
+        email: new FakeEmailSender(),
+        refund: new ScriptedRefundProvider(),
+      }),
     ).resolves.toBeUndefined();
 
     expect(await keysLeft()).toEqual([]);
@@ -291,7 +298,13 @@ describe('the maintenance.cleanup entry', () => {
     await closed.destroy();
 
     await expect(
-      cleanupEntry.handle([job()], { db: closed, config, log, email: new FakeEmailSender() }),
+      cleanupEntry.handle([job()], {
+        db: closed,
+        config,
+        log,
+        email: new FakeEmailSender(),
+        refund: new ScriptedRefundProvider(),
+      }),
     ).rejects.toThrow();
   });
 });

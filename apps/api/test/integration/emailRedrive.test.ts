@@ -22,6 +22,7 @@ import { emailEntry, messageIdFor } from '../../src/jobs/handlers/emailConfirmat
 import { emailDlqEntry } from '../../src/jobs/handlers/emailDeadLetter.ts';
 import { registerHandlers } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import type { EmailMessage, EmailSender } from '../../src/modules/notifications/ports.ts';
 import { redriveEmail } from '../../src/modules/notifications/redrive.ts';
 import { lockOrder } from '../../src/modules/orders/lock.ts';
@@ -262,7 +263,7 @@ async function startWorker(email: EmailSender): Promise<PgBoss> {
       { ...emailEntry, work: POLL },
       { ...emailDlqEntry, work: POLL },
     ],
-    { db, config, log: pino({ level: 'silent' }), email },
+    { db, config, log: pino({ level: 'silent' }), email, refund: new ScriptedRefundProvider() },
   );
   return boss;
 }

@@ -7,6 +7,7 @@ import { resolveQueueSpec } from './jobs/queues.ts';
 import { HANDLER_ENTRIES, registerHandlers } from './jobs/registry.ts';
 import { installShutdown } from './lifecycle.ts';
 import { SmtpEmailSender } from './modules/notifications/smtpSender.ts';
+import { SimulatedRefundProvider } from './modules/simulator/refundProvider.ts';
 
 // The worker entrypoint (design sections 10 and 14): consumes the queues, owns the cron schedules
 // and runs pg-boss supervision. It installs nothing: the pg-boss schema and the queues come from
@@ -46,7 +47,18 @@ const email = new SmtpEmailSender({
   callTimeoutMs: (resolveQueueSpec(QUEUES.email, config).callTimeoutSeconds ?? 15) * 1000,
 });
 
-const { registered } = await registerHandlers(boss, HANDLER_ENTRIES, { db, config, log, email });
+// The refund simulator: `REFUND_SIMULATOR_MODE` says whether a refund succeeds, is declined or
+// times out. It is a stand-in for a real provider and is removed in production with the rest of
+// `modules/simulator`.
+const refund = new SimulatedRefundProvider({ mode: () => config.refundSimulatorMode });
+
+const { registered } = await registerHandlers(boss, HANDLER_ENTRIES, {
+  db,
+  config,
+  log,
+  email,
+  refund,
+});
 log.info({ queues: registered, env: config.nodeEnv }, 'worker started');
 
 installShutdown({

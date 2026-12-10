@@ -16,6 +16,7 @@ import { emailEntry, sendConfirmationEmail } from '../../src/jobs/handlers/email
 import { emailDlqEntry, markDeadFromDeadLetter } from '../../src/jobs/handlers/emailDeadLetter.ts';
 import { HANDLER_ENTRIES, type HandlerContext } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { loadOrderDetail } from '../../src/modules/orders/detail.ts';
 import { lockOrder } from '../../src/modules/orders/lock.ts';
 import { closeTestDb, resetDb, testDb } from '../support/db.ts';
@@ -82,6 +83,7 @@ const context = (log: HandlerContext['log'] = silent): HandlerContext => ({
   config,
   log,
   email,
+  refund: new ScriptedRefundProvider(),
 });
 
 // What nodemailer throws for a refused command.

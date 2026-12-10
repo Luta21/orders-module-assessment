@@ -21,6 +21,7 @@ import { emailEntry } from '../../src/jobs/handlers/emailConfirmation.ts';
 import { emailDlqEntry } from '../../src/jobs/handlers/emailDeadLetter.ts';
 import { registerHandlers } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import type { EmailMessage, EmailSender } from '../../src/modules/notifications/ports.ts';
 import { SimulatedPaymentProvider } from '../../src/modules/simulator/provider.ts';
 import { resetDb } from '../support/db.ts';
@@ -138,7 +139,13 @@ async function startWorker(
       { ...emailEntry, work },
       { ...emailDlqEntry, work: POLL },
     ],
-    { db, config, log: o.log ?? pino({ level: 'silent' }), email },
+    {
+      db,
+      config,
+      log: o.log ?? pino({ level: 'silent' }),
+      email,
+      refund: new ScriptedRefundProvider(),
+    },
   );
   return boss;
 }

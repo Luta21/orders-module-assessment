@@ -18,6 +18,7 @@ import { expireEntry } from '../../src/jobs/handlers/expire.ts';
 import { sweepEntry } from '../../src/jobs/handlers/sweep.ts';
 import { HANDLER_ENTRIES, registerHandlers } from '../../src/jobs/registry.ts';
 import { FakeEmailSender } from '../../src/modules/notifications/fakeSender.ts';
+import { ScriptedRefundProvider } from '../support/refundProvider.ts';
 import { createOrder } from '../../src/modules/orders/orders.service.ts';
 import { resetDb } from '../support/db.ts';
 import { makeCustomer, makeOrder, makeProduct } from '../support/factories.ts';
@@ -143,6 +144,7 @@ describe('the delayed order.expire job, with no sweeper running', () => {
       config,
       log: captured.log,
       email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
     });
   }, 60_000);
 
@@ -250,7 +252,13 @@ describe('the order.expire handler', () => {
     });
 
     await expect(
-      expireEntry.handle([job(data)], { db, config, log, email: new FakeEmailSender() }),
+      expireEntry.handle([job(data)], {
+        db,
+        config,
+        log,
+        email: new FakeEmailSender(),
+        refund: new ScriptedRefundProvider(),
+      }),
     ).resolves.toBeUndefined();
 
     expect(entries()).toHaveLength(1);
@@ -277,6 +285,7 @@ describe('the order.expire handler', () => {
       config,
       log,
       email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
     });
 
     expect((await orderRow(first.id)).payment_status).toBe('expired');
@@ -303,6 +312,7 @@ describe('the order.expire handler', () => {
         config,
         log,
         email: new FakeEmailSender(),
+        refund: new ScriptedRefundProvider(),
       }),
     ).rejects.toThrow();
     expect((await orderRow(order.id)).payment_status).toBe('pending');
@@ -323,6 +333,7 @@ describe('the orders.sweep-expired job, for an order that has no job of its own'
       config,
       log: captured.log,
       email: new FakeEmailSender(),
+      refund: new ScriptedRefundProvider(),
     });
   }, 60_000);
 

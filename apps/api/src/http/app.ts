@@ -14,6 +14,7 @@ import { healthRoutes } from './routes/health.ts';
 import { orderRoutes } from './routes/orders.ts';
 import { paymentRoutes } from './routes/payments.ts';
 import { productRoutes } from './routes/products.ts';
+import { refundRoutes } from './routes/refunds.ts';
 
 // Grows phase by phase: P5 added the database and the job producer; P6 adds the payment port; later
 // phases add the others (email sender, refund provider).
@@ -80,6 +81,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       productRoutes(api, deps);
       orderRoutes(api, deps);
       paymentRoutes(api, deps);
+      refundRoutes(api, deps);
       // The simulated bank exists only where it is switched on; elsewhere the path is the generic 404.
       if (deps.config.simulatorEnabled) simulatorRoutes(api, deps);
     },
